@@ -1,0 +1,462 @@
+{
+  "_comment": "NORMATIVE protocol v1 test vectors (see docs/pipeline/INTERFACES.md). Hex is lowercase, no spaces. 'input' = values fed to the firmware encoder (C++ encodeState/encodeEvent); 'decoded' = exact values the app decoder (Swift) must produce. Do not edit without updating INTERFACES.md and both implementations.",
+  "protocolVersion": 1,
+  "state": [
+    {
+      "name": "idle_uncalibrated",
+      "input": {
+        "calOpenDone": false,
+        "calFistDone": false,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": false,
+        "thumbWeak": false,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 0,
+        "gesture": 0,
+        "holdFrac": 0.0,
+        "calPct": 0,
+        "scoreThumb": 0.0,
+        "scoreIndex": 0.0,
+        "rThumbOhm": 7500.0,
+        "rIndexOhm": 7800.0,
+        "bootId": 4660,
+        "lastSeq": 0
+      },
+      "hex": "01000000000000000000ee020c03341200000000",
+      "decoded": {
+        "version": 1,
+        "calOpenDone": false,
+        "calFistDone": false,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": false,
+        "thumbWeak": false,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 0,
+        "gesture": 0,
+        "holdPct": 0,
+        "calPct": 0,
+        "thumbScoreMilli": 0,
+        "indexScoreMilli": 0,
+        "thumbOhms": 7500,
+        "indexOhms": 7800,
+        "bootId": 4660,
+        "lastEventSeq": 0
+      }
+    },
+    {
+      "name": "calibrated_index_holding",
+      "input": {
+        "calOpenDone": true,
+        "calFistDone": true,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": true,
+        "thumbWeak": false,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 0,
+        "gesture": 1,
+        "holdFrac": 0.53,
+        "calPct": 0,
+        "scoreThumb": 0.012,
+        "scoreIndex": 0.874,
+        "rThumbOhm": 7512.0,
+        "rIndexOhm": 7493.0,
+        "bootId": 48879,
+        "lastSeq": 2
+      },
+      "hex": "0113000135000c006a03ef02ed02efbe02000000",
+      "decoded": {
+        "version": 1,
+        "calOpenDone": true,
+        "calFistDone": true,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": true,
+        "thumbWeak": false,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 0,
+        "gesture": 1,
+        "holdPct": 53,
+        "calPct": 0,
+        "thumbScoreMilli": 12,
+        "indexScoreMilli": 874,
+        "thumbOhms": 7510,
+        "indexOhms": 7490,
+        "bootId": 48879,
+        "lastEventSeq": 2
+      }
+    },
+    {
+      "name": "emergency_clamped_nosignal",
+      "input": {
+        "calOpenDone": true,
+        "calFistDone": true,
+        "emergencyActive": true,
+        "thumbBent": true,
+        "indexBent": true,
+        "thumbWeak": true,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 0,
+        "gesture": 3,
+        "holdFrac": 1.0,
+        "calPct": 0,
+        "scoreThumb": -1.5,
+        "scoreIndex": 40.0,
+        "rThumbOhm": null,
+        "rIndexOhm": 700000.0,
+        "bootId": 1,
+        "lastSeq": 70000
+      },
+      "hex": "013f0003640024faff7ffffffeff010070110100",
+      "decoded": {
+        "version": 1,
+        "calOpenDone": true,
+        "calFistDone": true,
+        "emergencyActive": true,
+        "thumbBent": true,
+        "indexBent": true,
+        "thumbWeak": true,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 0,
+        "gesture": 3,
+        "holdPct": 100,
+        "calPct": 0,
+        "thumbScoreMilli": -1500,
+        "indexScoreMilli": 32767,
+        "thumbOhms": null,
+        "indexOhms": 655340,
+        "bootId": 1,
+        "lastEventSeq": 70000
+      }
+    },
+    {
+      "name": "calibrating_gap",
+      "input": {
+        "calOpenDone": true,
+        "calFistDone": false,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": false,
+        "thumbWeak": false,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 2,
+        "gesture": 0,
+        "holdFrac": 0.0,
+        "calPct": 40,
+        "scoreThumb": 0.0,
+        "scoreIndex": 0.0,
+        "rThumbOhm": 7500.0,
+        "rIndexOhm": 7800.0,
+        "bootId": 42405,
+        "lastSeq": 5
+      },
+      "hex": "01010200002800000000ee020c03a5a505000000",
+      "decoded": {
+        "version": 1,
+        "calOpenDone": true,
+        "calFistDone": false,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": false,
+        "thumbWeak": false,
+        "indexWeak": false,
+        "useReference": false,
+        "calState": 2,
+        "gesture": 0,
+        "holdPct": 0,
+        "calPct": 40,
+        "thumbScoreMilli": 0,
+        "indexScoreMilli": 0,
+        "thumbOhms": 7500,
+        "indexOhms": 7800,
+        "bootId": 42405,
+        "lastEventSeq": 5
+      }
+    },
+    {
+      "name": "full_flags_fist_phase",
+      "input": {
+        "calOpenDone": true,
+        "calFistDone": true,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": false,
+        "thumbWeak": true,
+        "indexWeak": true,
+        "useReference": true,
+        "calState": 3,
+        "gesture": 0,
+        "holdFrac": 0.0,
+        "calPct": 100,
+        "scoreThumb": -0.0004,
+        "scoreIndex": 0.0006,
+        "rThumbOhm": 12346.0,
+        "rIndexOhm": 4.0,
+        "bootId": 65535,
+        "lastSeq": 4294967295
+      },
+      "hex": "01e30300006400000100d3040000ffffffffffff",
+      "decoded": {
+        "version": 1,
+        "calOpenDone": true,
+        "calFistDone": true,
+        "emergencyActive": false,
+        "thumbBent": false,
+        "indexBent": false,
+        "thumbWeak": true,
+        "indexWeak": true,
+        "useReference": true,
+        "calState": 3,
+        "gesture": 0,
+        "holdPct": 0,
+        "calPct": 100,
+        "thumbScoreMilli": 0,
+        "indexScoreMilli": 1,
+        "thumbOhms": 12350,
+        "indexOhms": 0,
+        "bootId": 65535,
+        "lastEventSeq": 4294967295
+      }
+    }
+  ],
+  "event": [
+    {
+      "name": "water_live",
+      "input": {
+        "code": 1,
+        "replay": false,
+        "bootId": 4660,
+        "seq": 1,
+        "ageMs": 0
+      },
+      "hex": "0101000034120100000000000000",
+      "decoded": {
+        "version": 1,
+        "code": 1,
+        "replay": false,
+        "bootId": 4660,
+        "seq": 1,
+        "ageMs": 0
+      }
+    },
+    {
+      "name": "washroom_live",
+      "input": {
+        "code": 2,
+        "replay": false,
+        "bootId": 4660,
+        "seq": 2,
+        "ageMs": 1500
+      },
+      "hex": "01020000341202000000dc050000",
+      "decoded": {
+        "version": 1,
+        "code": 2,
+        "replay": false,
+        "bootId": 4660,
+        "seq": 2,
+        "ageMs": 1500
+      }
+    },
+    {
+      "name": "pain_live",
+      "input": {
+        "code": 3,
+        "replay": false,
+        "bootId": 4660,
+        "seq": 3,
+        "ageMs": 20
+      },
+      "hex": "0103000034120300000014000000",
+      "decoded": {
+        "version": 1,
+        "code": 3,
+        "replay": false,
+        "bootId": 4660,
+        "seq": 3,
+        "ageMs": 20
+      }
+    },
+    {
+      "name": "emergency_replayed",
+      "input": {
+        "code": 4,
+        "replay": true,
+        "bootId": 48879,
+        "seq": 300,
+        "ageMs": 125000
+      },
+      "hex": "01040100efbe2c01000048e80100",
+      "decoded": {
+        "version": 1,
+        "code": 4,
+        "replay": true,
+        "bootId": 48879,
+        "seq": 300,
+        "ageMs": 125000
+      }
+    },
+    {
+      "name": "emergency_ack",
+      "input": {
+        "code": 5,
+        "replay": false,
+        "bootId": 48879,
+        "seq": 301,
+        "ageMs": 42
+      },
+      "hex": "01050000efbe2d0100002a000000",
+      "decoded": {
+        "version": 1,
+        "code": 5,
+        "replay": false,
+        "bootId": 48879,
+        "seq": 301,
+        "ageMs": 42
+      }
+    },
+    {
+      "name": "unknown_code_9",
+      "input": {
+        "code": 9,
+        "replay": false,
+        "bootId": 258,
+        "seq": 16909060,
+        "ageMs": 4294967295
+      },
+      "hex": "01090000020104030201ffffffff",
+      "decoded": {
+        "version": 1,
+        "code": 9,
+        "replay": false,
+        "bootId": 258,
+        "seq": 16909060,
+        "ageMs": 4294967295
+      }
+    }
+  ],
+  "command": [
+    {
+      "name": "calibrate_full",
+      "op": 1,
+      "afterSeq": null,
+      "hex": "01"
+    },
+    {
+      "name": "re_zero",
+      "op": 2,
+      "afterSeq": null,
+      "hex": "02"
+    },
+    {
+      "name": "ack_emergency",
+      "op": 3,
+      "afterSeq": null,
+      "hex": "03"
+    },
+    {
+      "name": "replay_after_0",
+      "op": 4,
+      "afterSeq": 0,
+      "hex": "0400000000"
+    },
+    {
+      "name": "replay_after_258",
+      "op": 4,
+      "afterSeq": 258,
+      "hex": "0402010000"
+    },
+    {
+      "name": "replay_after_max",
+      "op": 4,
+      "afterSeq": 4294967295,
+      "hex": "04ffffffff"
+    }
+  ],
+  "invalid": [
+    {
+      "kind": "command",
+      "name": "empty",
+      "hex": ""
+    },
+    {
+      "kind": "command",
+      "name": "op_zero",
+      "hex": "00"
+    },
+    {
+      "kind": "command",
+      "name": "op_unknown_05",
+      "hex": "05"
+    },
+    {
+      "kind": "command",
+      "name": "op_ff",
+      "hex": "ff"
+    },
+    {
+      "kind": "command",
+      "name": "cal_full_with_extra_byte",
+      "hex": "0100"
+    },
+    {
+      "kind": "command",
+      "name": "ack_with_extra_byte",
+      "hex": "0300"
+    },
+    {
+      "kind": "command",
+      "name": "replay_too_short",
+      "hex": "040100"
+    },
+    {
+      "kind": "command",
+      "name": "replay_too_long",
+      "hex": "040000000000"
+    },
+    {
+      "kind": "state",
+      "name": "state_too_short",
+      "hex": "01000000000000000000ee020c033412000000"
+    },
+    {
+      "kind": "state",
+      "name": "state_too_long",
+      "hex": "01000000000000000000ee020c0334120000000000"
+    },
+    {
+      "kind": "state",
+      "name": "state_bad_version",
+      "hex": "02000000000000000000ee020c03341200000000"
+    },
+    {
+      "kind": "state",
+      "name": "state_bad_calstate",
+      "hex": "01000400000000000000ee020c03341200000000"
+    },
+    {
+      "kind": "state",
+      "name": "state_bad_gesture",
+      "hex": "01000006000000000000ee020c03341200000000"
+    },
+    {
+      "kind": "event",
+      "name": "event_too_short",
+      "hex": "01010000341201000000000000"
+    },
+    {
+      "kind": "event",
+      "name": "event_bad_version",
+      "hex": "0001000034120100000000000000"
+    }
+  ]
+}

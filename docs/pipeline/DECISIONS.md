@@ -1,0 +1,124 @@
+# DECISIONS
+
+Each entry gives the decision, the reason, and the rejected alternatives. Facts marked (verified) were checked against primary sources on 2026-12-24.
+
+## 2026-12-24 — D1: Target arduino-esp32 core 4.0.0 and its new `BLE.h` API
+- **Decision**: firmware uses `#include <BLE.h>`, `BLE.begin()`, value-type handles, lambda callbacks and `BLEProperty`/`BLEPermission`. CI installs `esp32:esp32@4.0.0`.
+- **Why**: the user's IDE has 4.0.0 (verified: tag `4.0.0` exists and is in the Espressif package index). The BLE library was rewritten in 4.0 (verified: `libraries/BLE/MIGRATION.md`, "v3.x `BLEDevice`-based API → v4.0 `BLE`-based API"), so 3.x code would not compile on the user's machine.
+- **Rejected**:
+  - pinning core 3.3.x on CI: the user would have to downgrade locally, and two cores means two APIs;
+  - the external NimBLE-Arduino library: an extra dependency, and the 4.0 core already abstracts the stack;
+  - ArduinoBLE: not tuned for ESP32.
+
+## 2026-12-24 — D2: Board = ESP32 Dev Module with Huge APP partition
+- **Decision**: CI and the user build with `esp32:esp32:esp32:PartitionScheme=huge_app`. An informational CI job reports whether `nodemcu-32s` (1.25 MB app) would fit.
+- **Why**:
+  - the `nodemcu-32s` entry fixes `upload.maximum_size=1310720` and has no partition menu (verified in core 4.0.0 `boards.txt`);
+  - every BLE example in core 4.0.0 is CI-built with `PartitionScheme=huge_app` (verified, `examples/*/ci.yml`), a strong sign that a Bluedroid image exceeds 1.25 MB;
+  - a sketch-folder `partitions.csv` would not lift the IDE's size check.
+- **Rejected**:
+  - NodeMCU-32S with a custom `partitions.csv`: the IDE still reports "sketch too big";
+  - dropping BLE features to fit.
+
+## 2026-12-24 — D3: GATT design = one service, four characteristics, compact binary
+- **Decision**: STATE (20 B, Read/Notify, 10 Hz), EVENT (14 B, Read/Notify, per message), COMMAND (Write with response, 1/5 B), INFO (ASCII Read). Little-endian. Every payload is ≤ 20 B, so no MTU negotiation is needed.
+- **Why**:
+  - binary keeps every payload within the default ATT MTU (23);
+  - it is trivially decodable on both sides and testable with byte vectors;
+  - splitting state and events lets the app unsubscribe STATE in the background while still being woken for each message.
+- **Rejected**:
+  - JSON over a notify characteristic: needs a larger MTU or fragmentation, and parsing cost in C;
+  - Nordic UART-style text stream: needs framing and is ambiguous;
+  - indications for events: a slower ACK per packet. The replay mechanism already gives reliability across disconnects, and within a link the ATT layer is reliable.
+
+## 2026-12-24 — D4: Reliability via bootId + seq + REPLAY (ring of 20)
+- **Decision**: each event carries `bootId` + `seq`. STATE carries `lastEventSeq`. The app asks `REPLAY(afterSeq)` after reconnecting or on detecting a gap. Replayed events carry their age, and messages older than 10 min are logged without a notification.
+- **Why**: messages sent while the phone was out of range are recovered without new firmware storage, because the existing 20-item log ring is reused.
+- **Rejected**:
+  - no recovery: messages are silently lost on a short disconnect;
+  - NVS-persisted queue: flash wear, more firmware change.
+
+## 2026-12-24 — D5: Keep the Wi-Fi web page as a compile-time fallback, default OFF
+- **Decision**: `GLOVE_ENABLE_WIFI` (default 0). When set to 1, BLE and the old AP page run together. CI compiles both.
+- **Why**:
+  - BLE-only is simpler, uses less power, avoids radio coexistence and needs less flash/RAM;
+  - keeping the page compilable gives a known-good fallback if the app is not ready.
+- **Rejected**:
+  - deleting the web page: loses the fallback;
+  - both radios on by default: coexistence time-slicing, extra power, and a larger image for no everyday benefit.
+
+## 2026-12-24 — D6: Gesture logic moved verbatim; transport separated
+- **Decision**: split into `glove_core` (original logic, minimal allowed edits), `glove_protocol` (pure encoders), `glove_ble`, `glove_web` and a thin `.ino`. BLE callbacks hand commands to `loop()` through a FreeRTOS queue.
+- **Why**:
+  - the host harness can keep testing the real logic;
+  - core 4.0 docs state that Bluedroid GATTS callbacks run on the BTC task (verified, `docs/backend-bluedroid.md`), so mutating core state there would race with `loop()`.
+- **Rejected**:
+  - executing commands directly in callbacks: data races;
+  - rewriting the logic as a class: a risk to proven behaviour.
+
+## 2026-12-24 — D7: iOS 16, SwiftUI, ObservableObject, Swift 5 mode, JSON file log
+- **Decision**:
+  - deployment target 16.0;
+  - `ObservableObject` / `@Published`;
+  - `SWIFT_VERSION 5.0` with minimal concurrency checking;
+  - log as a Codable JSON file, settings in UserDefaults;
+  - CoreBluetooth on the main queue.
+- **Why**: the phone model is unknown. `@Observable` and SwiftData need iOS 17. Swift 6 strict concurrency would cause CI-only errors we cannot iterate on cheaply. Main-queue CoreBluetooth removes threading bugs at our tiny data rate.
+- **Rejected**:
+  - SwiftData / Core Data: iOS 17, and heavier than needed;
+  - iOS 17 minimum: risks excluding the user's phone;
+  - a Swift Package-only app: still needs an Xcode project for an `.app` bundle with Info.plist and background modes.
+
+## 2026-12-24 — D8: Project generation with XcodeGen 2.49.1 on macos-26 / Xcode 26.6
+- **Decision**: `ios/project.yml` → `xcodegen generate` on CI from the pinned release zip. The generated `.xcodeproj` and Info.plist are not committed.
+- **Why**:
+  - nobody can open Xcode;
+  - XcodeGen generates Info.plist from `info.properties` and sets `TEST_HOST` automatically (verified in XcodeGen docs);
+  - 2.49.1 is the latest tag (verified);
+  - macos-26 is the current arm64 image, with Xcode 26.6 as default and iPhone 17 simulators (verified, runner-images README).
+- **Rejected**:
+  - a hand-written `.pbxproj`: fragile;
+  - Tuist: heavier;
+  - Homebrew xcodegen: unpinned;
+  - macos-15: older Xcode, no benefit.
+
+## 2026-12-24 — D9: Unsigned IPA via xcodebuild build + manual Payload zip
+- **Decision**: `xcodebuild build -configuration Release -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO`, then zip `Payload/SensorGlove.app` as `SensorGlove.ipa`. Sideloadly signs it with the free Apple ID.
+- **Why**: `xcodebuild -exportArchive` requires signing. A Payload zip is the format Sideloadly accepts.
+- **Rejected**: archive + export (needs a team/profile).
+
+## 2026-12-24 — D10: Notifications — categories, custom WAV sounds, scheduled emergency repeats, no entitlements
+- **Decision**:
+  - `GLOVE_MESSAGE` uses `glove_message.wav`;
+  - `GLOVE_EMERGENCY` uses `glove_emergency.wav` (10 s), with interruption level `.timeSensitive` requested in code but no entitlement;
+  - 20 pre-scheduled emergency notifications, every 30 s by default, cancelled on acknowledge or clear;
+  - the "Acknowledge" action has the `.foreground` option, so it opens the app, which sends ACK;
+  - a full-screen in-app alarm loops the sound with `AVAudioSession.playback`;
+  - a disconnect alert is scheduled 30 s after link loss.
+- **Why**:
+  - free Apple IDs cannot sign Critical Alerts, and the Time Sensitive entitlement is uncertain for free accounts;
+  - pre-scheduled repeats fire even if iOS suspends the app;
+  - a foreground action guarantees the app is running and connected to send the ACK, and requires unlocking, which confirms the caregiver saw it;
+  - generated WAVs avoid downloads, and linear PCM WAV under 30 s is an accepted notification sound format.
+- **Rejected**:
+  - Critical Alerts: not signable;
+  - a background action that writes BLE without opening the app: works only if connected and the app is alive, which is harder to guarantee;
+  - background audio mode to loop the alarm while locked: an unusual entitlement-free hack, battery-heavy, and fragile;
+  - `.caf` generation (`afconvert` is only on macOS).
+
+## 2026-12-24 — D11: Shared normative test vectors written by the planner
+- **Decision**: `protocol/test_vectors.json` (plus the reference generator `protocol/make_vectors.py`) is part of the contract and read-only for workers. The C++ harness consumes it through a generated header; Swift tests bundle it as a resource. Vectors avoid .5 rounding ties so float32 (C++) and float64 (Python) agree.
+- **Why**: proves the app and firmware agree byte-for-byte without real hardware.
+- **Rejected**:
+  - each side writing its own vectors: could agree with itself and disagree with the other;
+  - a committed generated C++ header: can drift.
+
+## 2026-12-24 — D12: CI economy and push discipline
+- **Decision**: path-filtered workflows, `cancel-in-progress`, test + build in one macOS job, only the conductor/validator push at checkpoints, and a 6-iOS-run budget before reporting back.
+- **Why**: a private repo on the Free plan gets 2,000 included minutes with a 10× macOS multiplier, about 200 macOS minutes a month (verified, GitHub billing docs and third-party summaries).
+- **Rejected**: CI on every worker change.
+
+## 2026-12-24 — D13: No BLE pairing/encryption in v1
+- **Decision**: open GATT permissions.
+- **Why**: bonding with an ESP32 that has no display adds failure modes (stale bonds after reflash, iOS "Forget device" steps) that we cannot test before the deadline. The data is not sensitive, and the range is short.
+- **Rejected**: Just Works bonding with encrypted permissions. Candidate for v2.
