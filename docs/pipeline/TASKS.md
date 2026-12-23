@@ -12,12 +12,12 @@ Rules for every worker:
 
 | id | title | depends on | owned files/folders (disjoint) | status | rework |
 |---|---|---|---|---|---|
-| W1 | Firmware: split logic from transport + BLE GATT server | — | `firmware/glove_firmware/**` | todo | 0 |
-| W2 | Firmware host harness + C++ vector generator | W1 (for final run) | `firmware/test/**`, `protocol/gen_cpp_vectors.py` | todo | 0 |
-| W3 | iOS core: protocol, models, BLE manager, EventProcessor, stores, AppModel + tests | — | `ios/SensorGlove/Core/**`, `ios/SensorGloveTests/Core/**` | todo | 0 |
-| W4 | iOS UI: design system, screens, app entry | — (codes against INTERFACES §3.4) | `ios/SensorGlove/UI/**`, `ios/SensorGlove/App/SensorGloveApp.swift` | todo | 0 |
-| W5 | iOS notifications, alarm sound, AppDelegate, sound generation | — (codes against INTERFACES §3.3/3.5) | `ios/SensorGlove/Notifications/**`, `ios/SensorGlove/App/AppDelegate.swift`, `ios/SensorGlove/Resources/Sounds/**`, `ios/SensorGloveTests/Notifications/**`, `tools/gen_sounds.py` | todo | 0 |
-| W6 | Build: XcodeGen project, CI workflows, assets/icon, docs | — | `ios/project.yml`, `ios/SensorGlove/Resources/Assets.xcassets/**`, `tools/gen_icon.py`, `.github/workflows/**`, `docs/INSTALL.md`, `docs/FIRMWARE.md`, `README.md`, `.gitignore` | todo | 0 |
+| W1 | Firmware: split logic from transport + BLE GATT server | — | `firmware/glove_firmware/**` | todo (brief ready) | 0 |
+| W2 | Firmware host harness + C++ vector generator | W1 (code must exist to build/run; wave 2) | `firmware/test/**`, `protocol/gen_cpp_vectors.py` | todo (brief ready) | 0 |
+| W3 | iOS core: protocol, models, BLE manager, EventProcessor, stores, AppModel + tests | — | `ios/SensorGlove/Core/**`, `ios/SensorGloveTests/Core/**` | todo (brief ready) | 0 |
+| W4 | iOS UI: design system, screens, app entry | — (codes against INTERFACES §3.4) | `ios/SensorGlove/UI/**`, `ios/SensorGlove/App/SensorGloveApp.swift` | todo (brief ready) | 0 |
+| W5 | iOS notifications, alarm sound, AppDelegate, sound generation | — (codes against INTERFACES §3.3/3.5) | `ios/SensorGlove/Notifications/**`, `ios/SensorGlove/App/AppDelegate.swift`, `ios/SensorGlove/Resources/Sounds/**`, `ios/SensorGloveTests/Notifications/**`, `tools/gen_sounds.py` | todo (brief ready) | 0 |
+| W6 | Build: XcodeGen project, CI workflows, assets/icon, docs | — | `ios/project.yml`, `ios/SensorGlove/Resources/Assets.xcassets/**`, `tools/gen_icon.py`, `.github/workflows/**`, `docs/INSTALL.md`, `docs/FIRMWARE.md`, `README.md`, `.gitignore` | todo (brief ready) | 0 |
 
 ---
 
@@ -58,7 +58,7 @@ Acceptance criteria:
    - T3 `vectors_command`: `decodeCommand` matches op/afterSeq; every invalid command is rejected.
    - T4 `gestures_serial`: the original scenario (serial `c`, open/fist, water, washroom, pain, no-fire cases, emergency only, serial `a`). Events reach the sink in order with codes 1, 2, 3, 4, 5, seq 1..5, replay=false.
    - T5 `commands_ble`: the same via `gloveCommand({0x01})`, gestures, then `{0x03}` clears the emergency (sink gets code 5). Then `{0x02}`: `calState` becomes 1, returns to 0 after 3.5 s ±1 tick, and `calFistDone` stays true.
-   - T6 `calibration_timing`: after `{0x01}`, `calState` goes 1→2 at 3500 ms, 2→3 at 6000 ms and 3→0 at 9500 ms (±25 ms). `gloveSnapshot().calPct` rises monotonically within each phase and reaches ≥ 95 just before each transition.
+   - T6 `calibration_timing`: after `{0x01}`, `calState` goes 1→2 at 3500 ms, 2→3 at 6000 ms and 3→0 at 9500 ms (±40 ms, measured from the time `gloveCommand` was called; sampling is every 20 ms and the harness ticks every 5 ms). `gloveSnapshot().calPct` rises monotonically within each phase and reaches ≥ 95 just before each transition.
    - T7 `replay`: after 25 messages (loop of index gestures), `{0x04, afterSeq=0}` delivers exactly seq 6..25 with replay=true in ascending order, and `{0x04, afterSeq=23}` delivers 24, 25.
    - T8 `invalid_commands_ignored`: each invalid vector leaves `calState`, `emergencyActive` and `logCount` unchanged.
    - T9 `snapshot_fields`: during an index hold, the snapshot has gesture 1, holdFrac in (0,1], bent[1] true, lastSeq == logCount, bootId 0x1234.
@@ -84,7 +84,7 @@ Acceptance criteria:
    - `MockLink` and `MockNotifier` live in the test folder;
    - vectors are loaded from the bundled `test_vectors.json` (hex strings parsed in the test);
    - `@MainActor` test classes where AppModel is used.
-7. Static check (PLAN §3.1 grep) prints nothing for your files. Only iOS 16 APIs, Swift 5 mode. No third-party packages.
+7. `bash docs/pipeline/swift_static_check.sh ios/SensorGlove/Core ios/SensorGloveTests/Core` prints `clean`. Only iOS 16 APIs, Swift 5 mode, isolation rules of INTERFACES §3/§3.3 (`@MainActor` `GloveLinkDelegate`, `MainActor.assumeIsolated` hops in `GloveBLEManager`). No third-party packages.
 8. CI-only: everything compiles and all W3 tests pass in `ios.yml`.
 
 ## W4 — iOS UI
@@ -99,7 +99,7 @@ Acceptance criteria:
    - Calibrate and Re-zero are disabled unless `.ready`.
 4. The UI uses only the AppModel/SettingsStore/MessageLogStore members listed in INTERFACES §3.4, plus `NotificationManager.shared.postTest(emergency:)`. It adds no new public API to other owners' types. If something is missing, report it; do not extend Core.
 5. Accessibility: every icon-only control has an `accessibilityLabel`. Finger bars expose a value ("Thumb 62 percent, bent"). Dynamic Type is not broken (no fixed heights on text containers).
-6. No `#Preview`, no iOS 17-only APIs (PLAN §3.1 grep is clean). Single-parameter `onChange(of:perform:)` only.
+6. `bash docs/pipeline/swift_static_check.sh ios/SensorGlove/UI ios/SensorGlove/App/SensorGloveApp.swift` prints `clean`. Single-parameter `onChange(of:perform:)` only. Nested stores observed per INTERFACES §3.7 pinned patterns.
 7. CI-only: compiles in `ios.yml`.
 
 ## W5 — iOS notifications, alarm sound, AppDelegate, sounds
@@ -116,7 +116,7 @@ Acceptance criteria:
 3. `AppDelegate.swift` exactly as INTERFACES §3.6 (W5 part).
 4. No entitlements are used or required. The `.timeSensitive` level is set in code only.
 5. `ios/SensorGloveTests/Notifications/NotificationContentTests.swift` covers PLAN §3.2 (NotificationContentTests), including the sound files being present in the app bundle.
-6. Static check (PLAN §3.1) is clean. `python3 tools/gen_sounds.py --check` exits 0.
+6. `bash docs/pipeline/swift_static_check.sh ios/SensorGlove/Notifications ios/SensorGlove/App/AppDelegate.swift ios/SensorGloveTests/Notifications` prints `clean`. `python3 tools/gen_sounds.py --check` exits 0.
 7. CI-only: compiles and tests pass in `ios.yml`.
 
 ## W6 — Build: XcodeGen project, CI workflows, assets, docs
@@ -125,7 +125,7 @@ Owned: `ios/project.yml`, `ios/SensorGlove/Resources/Assets.xcassets/**`, `tools
 Acceptance criteria:
 1. `ios/project.yml` (XcodeGen 2.49.1 syntax):
    - project `SensorGlove`; iOS 16.0; `SWIFT_VERSION 5.0`; `SWIFT_STRICT_CONCURRENCY minimal`; `MARKETING_VERSION 1.0.0`;
-   - app target `SensorGlove` with sources `SensorGlove` and `info.path: SensorGlove/Info.plist`. Properties: `CFBundleDisplayName SensorGlove`, `UILaunchScreen {}`, `UIBackgroundModes [bluetooth-central]`, `NSBluetoothAlwaysUsageDescription`, portrait only, `ITSAppUsesNonExemptEncryption false`;
+   - app target `SensorGlove` with sources `SensorGlove` and `info.path: SensorGlove/Info.plist`. Properties: exactly the table in INTERFACES §4.1 (incl. `CFBundleShortVersionString $(MARKETING_VERSION)` and `CFBundleVersion $(CURRENT_PROJECT_VERSION)`, which XcodeGen otherwise hard-codes to 1.0/1);
    - target settings: `PRODUCT_BUNDLE_IDENTIFIER io.github.sagar26s.sensorglove`, `TARGETED_DEVICE_FAMILY 1`, AppIcon/AccentColor asset names;
    - test target `SensorGloveTests` (`bundle.unit-test`, depends on the app, `GENERATE_INFOPLIST_FILE YES`) with `../protocol/test_vectors.json` as a resource;
    - scheme `SensorGlove` that tests `SensorGloveTests`;

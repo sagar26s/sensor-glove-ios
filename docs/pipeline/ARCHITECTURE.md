@@ -30,6 +30,8 @@ README.md                                   [W6] short overview + links
 docs/INSTALL.md                             [W6] Windows + Sideloadly + iPhone install guide
 docs/FIRMWARE.md                            [W6] Arduino IDE upload note (board, partition, core 4.0.0)
 docs/pipeline/*.md                          [planner/orchestrator only]
+docs/pipeline/swift_static_check.sh         [orchestrator] banned-API grep for Swift (no toolchain here)
+docs/pipeline/briefs/W*.md, reports/W*.md   [orchestrator writes briefs; each worker writes only its own report]
 protocol/test_vectors.json                  [planner, read-only] normative vectors
 protocol/make_vectors.py                    [planner, read-only] reference generator for the JSON
 protocol/gen_cpp_vectors.py                 [W2] JSON → firmware/test/generated_vectors.h
@@ -81,7 +83,8 @@ Generated, gitignored: ios/SensorGlove.xcodeproj, ios/SensorGlove/Info.plist, bu
 - **Firmware loop**: `gloveLoop()` (unchanged timing: 20 ms sampling, 100 ms CSV), `bleLoop()` (commands, 100 ms STATE, ≤1 EVENT per 20 ms). BLE callbacks never touch core state (FreeRTOS queue hand-off).
 - **Wi-Fi fallback**: off by default (`GLOVE_ENABLE_WIFI 0`). Setting it to 1 runs BLE and the old web page together (radio coexistence); CI compiles both variants so flipping it is known-good.
 - **iOS reconnect**: remember peripheral UUID; pending `connect()` after every disconnect (no timeout, works in background); state restoration identifier `SensorGloveCentral` (iOS relaunches the app for BLE events only if the system — not the user — terminated it).
-- **Emergency**: STATE flag is authoritative; EVENT 4 raises immediately; EVENT 5 or flag clear stops alerts; app-side Acknowledge silences locally at once and sends ACK (or sends it on reconnect).
+- **Emergency**: STATE flag is authoritative; EVENT 4 raises immediately; EVENT 5 or flag clear stops alerts; app-side Acknowledge silences locally at once and sends ACK (or sends it on reconnect), and ignores the STATE flag until the glove reports it clear (INTERFACES §3.4 rule 5 amendment).
+- **Isolation**: `AppModel` and `GloveLinkDelegate` are `@MainActor`; CoreBluetooth runs on the main queue and hops in with `MainActor.assumeIsolated`; `NotificationManager` is nonisolated and reaches `AppModel` only via `Task { @MainActor in … }`.
 - **Unit tests run without Bluetooth**: AppModel takes `GloveLink`/`GloveNotifying` protocols; `AppModel.start()` is skipped under XCTest.
 
 ## 5. Design system (W4 implements in `UI/DesignSystem/`; everyone follows)

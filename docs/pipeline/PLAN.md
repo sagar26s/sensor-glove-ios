@@ -12,7 +12,7 @@
 
 ## 2. Waves
 **Wave 1 (parallel, start immediately):** W1 firmware refactor + BLE · W3 iOS core + tests · W4 iOS UI · W5 notifications + sounds + AppDelegate · W6 CI + XcodeGen + docs + icon.
-**Wave 2 (after W1 done):** W2 firmware harness + vector generator. W2 may begin drafting in wave 1 against INTERFACES §2, but its acceptance run needs W1's files.
+**Wave 2 (after W1 done):** W2 firmware harness + vector generator (its build and every test need W1's `.cpp` files; see Dispatch below).
 **Integration:** orchestrator checks file ownership (no worker touched another's paths), runs all local checks (below), then asks the conductor to commit + push **once** (CI checkpoint 1).
 
 ### CI validation loop (conductor-driven; workers never push)
@@ -20,7 +20,7 @@
 2. Poll: `gh api "repos/sagar26s/sensor-glove-ios/actions/runs?head_sha=<SHA>" --jq '.workflow_runs[] | {id,name,status,conclusion}'` every ~60 s.
 3. On failure: `gh api repos/sagar26s/sensor-glove-ios/actions/runs/<id>/jobs --jq '.jobs[] | {id,name,conclusion}'`, then `gh api repos/sagar26s/sensor-glove-ios/actions/jobs/<job_id>/logs > /tmp/<job>.log` and grep `error:` / `FAIL` / `** BUILD FAILED **` / `Testing failed`.
 4. Map each error to the owning task by file path (TASKS.md ownership), create a rework item (rework += 1) with the exact log excerpt. Errors in generated files or project settings → W6. Missing/mismatched API across tasks → check INTERFACES.md; the side that deviates fixes it.
-5. Batch all fixes, then push again. **Budget: at most 6 iOS CI runs before stopping to report** (≈ 60 macOS minutes). `ios.yml` uses `concurrency: cancel-in-progress` and path filters; trigger manually with `gh api -X POST repos/sagar26s/sensor-glove-ios/actions/workflows/ios.yml/dispatches -f ref=main` if a path filter skipped a needed run.
+5. Batch all fixes, then push again. **Budget (updated 2026-12-24, repo is now public → standard runners are free): no hard run cap, but each iOS run costs ~10–15 min of wall time, so batch fixes; if 6 consecutive iOS runs fail, stop and report to the user.** `ios.yml` uses `concurrency: cancel-in-progress` and path filters; trigger manually with `gh api -X POST repos/sagar26s/sensor-glove-ios/actions/workflows/ios.yml/dispatches -f ref=main` if a path filter skipped a needed run.
 6. Artifacts: `gh api repos/sagar26s/sensor-glove-ios/actions/runs/<id>/artifacts` → `archive_download_url` → `gh api <url> > SensorGlove-ipa.zip`.
 
 ## 3. Test plan
@@ -32,7 +32,7 @@
 | Sounds valid + reproducible | `python3 tools/gen_sounds.py --check` | W5 |
 | Icon generator runs | `python3 tools/gen_icon.py --check` | W6 |
 | Workflow + project YAML parse | `python3 -c "import yaml,sys;[yaml.safe_load(open(f)) for f in sys.argv[1:]]" .github/workflows/*.yml ios/project.yml` | W6 |
-| Swift static sanity (no toolchain) | `grep -rnE '@Observable\b|SwiftData|#Preview|ContentUnavailableView|sensoryFeedback|\.onChange\(of:[^)]*\) \{ *[A-Za-z_]+, *[A-Za-z_]+ in' ios/` must print nothing | W3/W4/W5, reviewer |
+| Swift static sanity (no toolchain) | `bash docs/pipeline/swift_static_check.sh` must print `SWIFT STATIC CHECK: clean` (extended banned-API list, see INTERFACES §3) | W3/W4/W5, reviewer |
 | Ownership | `git status --porcelain` paths ⊆ task's owned paths | orchestrator |
 
 ### 3.2 Unit tests (CI, iOS simulator) — `SensorGloveTests`
@@ -63,7 +63,7 @@
 ## 4. Risks and mitigations
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Swift compile errors only visible on CI; ~20 macOS runs/month | High | Conservative Swift rules; exact shared signatures in INTERFACES; batch fixes; 6-run budget; user may make the repo public temporarily (public repos get free standard runners) — see STATUS blocker. |
+| Swift compile errors only visible on CI; each iOS run ~10–15 min wall time | High | Conservative Swift rules; exact shared signatures in INTERFACES (incl. isolation rules §3/§3.3); banned-API grep; batch fixes; repo is public (2026-12-24) so minutes are free, but wall time still matters. |
 | BLE 4.0 API details (adv data, callback signatures) wrong | Medium | API copied from core 4.0.0 headers/examples; documented fallback advertising calls; CI compile is the gate. |
 | BLE + Wi-Fi image too big / RAM | Medium | Wi-Fi off by default; huge_app partition; CI compiles both. |
 | User's ESP32 Dev Module upload differs from NodeMCU-32S defaults (flash mode) | Low | WROOM-32 supports QIO/DIO; FIRMWARE.md says: if upload fails, set Flash Mode = DIO. |
@@ -79,3 +79,20 @@
 - ESP32 compilation with core 4.0.0 and the BLE transport file (CI only).
 - Real BLE behaviour: advertising/discovery, iOS background wake-ups, state restoration, reconnect timing, notification sounds/levels on a real iPhone, Sideloadly installation, Developer Mode prompts (user only, §3.4).
 - Sensor/LED behaviour on hardware (user only).
+
+## Dispatch (orchestrator, 2026-12-24)
+Briefs: `docs/pipeline/briefs/W<n>.md`. Reports: `docs/pipeline/reports/W<n>.md`. Every cross-task dependency of the wave-1 tasks is pinned in INTERFACES.md (§2.2 placement block, §3.3 isolation, §3.4 amendments, §3.5, §3.7 patterns, §4.1), so all of them start now in parallel.
+
+| Wave | Tasks | Starts when | Notes |
+|---|---|---|---|
+| 1 | **W1, W3, W4, W5, W6** | now, in parallel | W3/W4/W5 code against INTERFACES §3 and do not wait for each other. W6 does not need the Swift files to exist. |
+| 2 | **W2** | as soon as W1 reports done; does not wait for W3–W6 | needs W1's `glove_protocol.cpp`, `glove_core.cpp`, `glove_web.cpp` to build and run the harness |
+| Integration | orchestrator local checks (§3.1, incl. `bash docs/pipeline/swift_static_check.sh` and an ownership check of `git status --porcelain`) → conductor pushes CI checkpoint 1 | all of W1–W6 done | rework items go back to the owning task (TASKS.md ownership) |
+
+Per-task deliverable (one line each):
+- W1: firmware split into config/protocol/core/ble/web + thin `.ino`; BLE GATT server on core 4.0.0; Wi-Fi page behind `GLOVE_ENABLE_WIFI`.
+- W2: `gen_cpp_vectors.py` + `run_tests.sh` + rewritten `sim_glove.cpp` (T1–T10, incl. vectors, BLE commands, replay, calibration timing).
+- W3: Swift protocol/models/services, `GloveBLEManager`, `EventProcessor`, log/settings stores, `AppModel` + 4 test suites.
+- W4: `SensorGloveApp`, design system, Live/Calibration/Messages/Settings/Emergency screens.
+- W5: `NotificationManager`, `NotificationContentFactory`, `AlarmSoundPlayer`, `AppDelegate`, generated WAVs + `gen_sounds.py`, notification tests.
+- W6: `project.yml`, `ios.yml`, `firmware.yml`, icon/AccentColor + `gen_icon.py`, `.gitignore`, README/INSTALL/FIRMWARE docs.

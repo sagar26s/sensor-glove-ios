@@ -166,6 +166,13 @@ Rules for W1's refactor (the reviewer diffs against the original `glove_firmware
 2. `gloveCommand(REPLAY)`: for `id` from `max(1, logCount-LOG_N+1)` to `logCount`, if `id > afterSeq` call sink `(logBuf[(id-1) % LOG_N], true)`.
 3. Serial CSV line and `#` notes unchanged; Wi-Fi banner lines replaced by `# BLE: advertising as SensorGlove` (and the Wi-Fi line only when `GLOVE_ENABLE_WIFI`).
 
+**Placement of the old top-level declarations (orchestrator, 2026-12-24 — pinned so glove_web.cpp and the harness can see them):**
+- `glove_config.h`: scalar tunables as `static const` (e.g. `static const float VCC_MV = 3300.0;`, `static const bool USE_REFERENCE = false;`, `static const bool USE_ONBOARD_LED = true;`, `static const int PIN_GREEN = USE_ONBOARD_LED ? 2 : 25;`, `PIN_RED`, `PIN_BUTTON`, `ADC_SAMPLES`, `SMOOTH_N`, `SAMPLE_MS`, `BEND_ON/OFF`, `HOLD_MS`, `EMERGENCY_MS`, `MIN_SWING_PCT`, `CAL_SETTLE_MS`, `CAL_COLLECT_MS`, `CAL_GAP_MS`, `NF = 2`, `NCH = 3`, `REF = 2`, `LOG_N = 20`). **Strings are `#define`s** (`FW_VERSION`, `BLE_DEVICE_NAME`, `UUID_SERVICE`, `UUID_STATE`, `UUID_EVENT`, `UUID_COMMAND`, `UUID_INFO`, `AP_SSID`, `AP_PASS`), never `const char* X = ...` in a header (that is a multiply-defined non-const global).
+- `glove_core.h`: `enum Gest { G_NONE, G_WATER, G_WASHROOM, G_BOTH, G_PAIN, G_EMERGENCY };` and `enum CalState { CAL_IDLE = 0, CAL_OPEN = 1, CAL_GAP = 2, CAL_FIST = 3 };` (unchanged values), the `LogItem` struct and these `extern`s at minimum: `extern float rNow[NCH], pctNow[NCH], corrNow[NF], score[NF]; extern bool bent[NF], weak[NF]; extern bool calOpenDone, calFistDone, emergencyActive; extern CalState calState; extern Gest candG; extern float holdFrac; extern LogItem logBuf[LOG_N]; extern uint32_t logCount; extern const char* G_NAME[]; extern const int PIN_ADC[NCH]; void startCal(bool guided); void acknowledge();`
+- `glove_core.cpp` defines every array/global (`R_FIXED`, `PIN_ADC`, `CH_NAME`, `G_NAME`, histories, calibration sums, `prefs`, log ring, …). `G_TEXT` is no longer needed (texts come from `eventText`).
+- `glove_web.h` includes `"glove_config.h"` first, then **inside** `#if GLOVE_ENABLE_WIFI` includes `<WiFi.h>` and `<WebServer.h>`. `glove_web.cpp` owns `PAGE`, `num()`, the handlers and `WebServer server(80);`.
+- `glove_firmware.ino` calls `esp_random()` (declared via `Arduino.h` on core 4.0.0; if CI reports it undeclared, add `#include "esp_random.h"`).
+
 ### 2.3 `glove_ble.h`
 ```cpp
 #pragma once
@@ -202,6 +209,7 @@ void handleData();
 ## 3. iOS app boundaries (`ios/`)
 
 Swift 5 language mode, iOS **16.0** deployment target, SwiftUI + `ObservableObject` (no `@Observable`, no SwiftData, no `#Preview`, no iOS 17-only modifiers such as two-parameter `onChange`, `ContentUnavailableView`, `sensoryFeedback`). Everything main-thread: CoreBluetooth uses `queue: nil`; `AppModel` is `@MainActor`.
+Also iOS 17+/16.1+ and therefore banned (orchestrator, 2026-12-24): `.topBarLeading`/`.topBarTrailing` (use `.navigationBarLeading`/`.navigationBarTrailing`), `.symbolEffect`, `.rect(cornerRadius:)` shape shorthand (use `RoundedRectangle(cornerRadius:style:)`), `@Bindable`, `phaseAnimator`, `keyframeAnimator`, `containerRelativeFrame`, `.fontDesign(` (16.1), `onChange(of:initial:)`, `scrollTargetBehavior`, `listSectionSpacing`, `@Observable`. No third-party packages. Test classes: mark each test method `@MainActor` (not the `XCTestCase` subclass) and build fixtures in a `@MainActor` helper instead of overriding `setUp()`.
 
 ### 3.1 Files and owners
 | Path | Owner |
@@ -276,14 +284,14 @@ struct LogEntry: Codable, Identifiable, Equatable {
 
 ### 3.3 Services (W3 defines in `Services.swift`; W3 implements GloveLink; W5 implements GloveNotifying)
 ```swift
-protocol GloveLinkDelegate: AnyObject {
+@MainActor protocol GloveLinkDelegate: AnyObject {   // @MainActor: AppModel conforms with matching isolation (orchestrator 2026-12-24)
   func linkDidChangeState(_ state: LinkState)
   func linkDidReceiveState(_ data: Data)
   func linkDidReceiveEvent(_ data: Data)
   func linkDidReadInfo(_ info: String)
 }
 protocol GloveLink: AnyObject {
-  var delegate: GloveLinkDelegate? { get set }
+  var delegate: GloveLinkDelegate? { get set }   // implementations declare it `weak var`
   var state: LinkState { get }
   func start()                          // create CBCentralManager (restore id "SensorGloveCentral") once; connect/scan
   @discardableResult func send(_ command: GloveCommand) -> Bool   // false when not .ready
@@ -294,15 +302,17 @@ protocol GloveNotifying: AnyObject {
   func requestAuthorization()
   func registerCategories()
   func postMessage(_ entry: LogEntry)                 // normal message banner + glove_message.wav
-  func startEmergencyAlerts(_ entry: LogEntry)        // immediate + repeats; idempotent while already active
+  func startEmergencyAlerts(_ entry: LogEntry, repeatSeconds: Int)   // immediate + 19 repeats every repeatSeconds; idempotent while already active; starts the in-app loop if the app is active
   func stopEmergencyAlerts()                          // remove pending + delivered emergency notifications, stop in-app sound
-  func setAppActive(_ active: Bool, emergencyActive: Bool)   // loops in-app alarm sound only while active && emergency
+  func setAppActive(_ active: Bool, emergencyActive: Bool)   // stores `active`; loops in-app alarm sound only while active && emergency (stops it otherwise)
   func scheduleDisconnectAlert(after seconds: TimeInterval)
   func cancelDisconnectAlert()
   func postTest(emergency: Bool)                      // Settings test buttons; fires in 3 s so the user can lock the phone
 }
 ```
 `GloveBLEManager` (W3) behaviour: `CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionRestoreIdentifierKey: "SensorGloveCentral", CBCentralManagerOptionShowPowerAlertKey: true])`. On `.poweredOn`: restored peripheral → use it (if `.connected` discover services, else `connect`); else saved identifier (UserDefaults key `glove.peripheralId`) → `retrievePeripherals(withIdentifiers:)` → `connect`; else `retrieveConnectedPeripherals(withServices: [service])` → `connect`; else `scanForPeripherals(withServices: [GloveUUIDs.service])`. Discover → stop scan, keep strong ref, connect. Connected → save id, discover service → characteristics → subscribe EVENT (always) and STATE (if live updates enabled), read INFO and STATE. State becomes `.ready` when the EVENT subscription is confirmed. On disconnect/fail: state `.disconnected` and **immediately call `connect(peripheral)` again** (iOS keeps the pending connect forever, also in background). `centralManager(_:willRestoreState:)` reads `CBCentralManagerRestoredStatePeripheralsKey`.
+Threading/isolation (orchestrator, 2026-12-24): `GloveBLEManager` is a plain (non-actor) `final class GloveBLEManager: NSObject, GloveLink, CBCentralManagerDelegate, CBPeripheralDelegate`. Because the central uses `queue: nil`, every CoreBluetooth callback runs on the main thread; each call into the `@MainActor` delegate is wrapped as `MainActor.assumeIsolated { self.delegate?.linkDidX(...) }` (available on iOS 13+: `@available(SwiftStdlib 5.1) @_alwaysEmitIntoClient`). Do not use `Task {}` for these hops (it can reorder STATE/EVENT). `init()` has **no side effects** (does not create the `CBCentralManager`); only `start()` does, once. Live updates (STATE subscription) default to **enabled** until `setLiveUpdates(false)` is called.
+`NotificationManager.init` likewise has no side effects (no authorization request, no category registration).
 
 ### 3.4 AppModel (W3) — the only object the UI and AppDelegate talk to
 ```swift
@@ -323,7 +333,8 @@ protocol GloveNotifying: AnyObject {
   func reZero()
   func acknowledgeEmergency()       // see rules
   func forgetGlove()
-  func scenePhaseChanged(isActive: Bool)   // link.setLiveUpdates(isActive); notifier.setAppActive(isActive, emergencyActive:)
+  func scenePhaseChanged(isActive: Bool)   // idempotent; link.setLiveUpdates(isActive); notifier.setAppActive(isActive, emergencyActive:)
+  func clearError()                 // lastError = nil (UI calls it after showing the error)
 }
 ```
 Rules (unit-tested by W3 with mock link + mock notifier):
@@ -332,11 +343,14 @@ Rules (unit-tested by W3 with mock link + mock notifier):
 3. **Message notifications**: accepted kind `.message` and `settings.messageAlerts` and `ageMs ≤ 600_000` → `notifier.postMessage(entry)`. Older replayed messages are logged only.
 4. **Emergency state**: `emergencyActive` becomes true when (a) an accepted EMERGENCY event with `ageMs ≤ 600_000` arrives, or (b) a STATE has the emergency flag; it becomes false when a STATE has the flag clear or an EMERGENCY_ACK event is accepted. On false→true: `notifier.startEmergencyAlerts(entry)` (entry = the emergency event's entry, or a synthesized `.emergency` entry if raised by STATE). On true→false: `notifier.stopEmergencyAlerts()`.
 5. **acknowledgeEmergency()**: always immediately `notifier.stopEmergencyAlerts()` and set `emergencyActive = false` locally; if `linkState == .ready` send `.acknowledgeEmergency`, else set `pendingAck = true`. On next `.ready`: if `pendingAck`, send ack, then clear `pendingAck`. While `pendingAck` is true, a STATE emergency flag does **not** re-raise the alarm; a new EMERGENCY event with a higher seq does.
+   - Amendment (orchestrator, 2026-12-24 — fixes a re-raise race): `acknowledgeEmergency()` also sets `suppressStateEmergency = true`. While it is true, a STATE with the emergency flag set does **not** raise the alarm (the glove may still report the flag for one or two 100 ms STATE frames after the ACK arrives, or for longer while disconnected). It becomes false when a STATE with the flag **clear** is received, or when a new EMERGENCY event is accepted (that event raises the alarm as usual). This replaces the narrower "while `pendingAck`" wording above; `pendingAck` still controls only whether the ACK command must be sent on the next `.ready`.
+   - When the alarm is raised by STATE (rule 4b), the synthesized entry is `LogEntry(id: UUID(), date: Date(), kind: .emergency, code: 4, text: "EMERGENCY - come now", bootId: state.bootId, seq: nil, receivedLate: false)`; it becomes `emergencyEntry` but is **not** appended to the log (the replayed EVENT, if still in the ring, is logged normally).
+   - `startEmergencyAlerts` is called with `repeatSeconds: settings.emergencyRepeatSeconds`.
 6. **Disconnect alert**: `.ready → .disconnected` and `settings.disconnectAlert` → `notifier.scheduleDisconnectAlert(after: 30)`; on `.ready` → `notifier.cancelDisconnectAlert()`.
 7. Commands while not `.ready` → `lastError = "Glove not connected"` (no queueing except the ack).
 
 `SettingsStore` (W3, UserDefaults, `ObservableObject` with `@Published` + didSet persistence): `messageAlerts: Bool = true`, `disconnectAlert: Bool = true`, `emergencyRepeatSeconds: Int = 30` (allowed 30/60), `processorBootId: UInt16?`, `processorHighestContiguous: UInt32`, `func clearProcessorState()`.
-`MessageLogStore` (W3, `ObservableObject`): `@Published private(set) var entries: [LogEntry]` (newest first, cap 500), `init(fileURL: URL? = nil)` (default Application Support/`message_log.json`), `append(_:)`, `clear()`; JSON `Codable`, ISO-8601 dates, atomic write after each change; a corrupt file → start empty.
+`MessageLogStore` (W3, `ObservableObject`): `@Published private(set) var entries: [LogEntry]` (newest first: `append` inserts so that `entries` stays sorted by `date` descending, so late replayed entries land in date order; cap 500, dropping the oldest), `init(fileURL: URL? = nil)` (default Application Support/`message_log.json`), `append(_:)`, `clear()`; JSON `Codable`, ISO-8601 dates, atomic write after each change; a corrupt file → start empty.
 
 ### 3.5 Notifications (W5)
 - `final class NotificationManager: NSObject, GloveNotifying, UNUserNotificationCenterDelegate { static let shared }`
@@ -345,10 +359,12 @@ Rules (unit-tested by W3 with mock link + mock notifier):
 - Message: title "Glove message", body = entry.text (+ " (received late)" if receivedLate), threadIdentifier `glove.messages`, interruptionLevel `.active`, id `glove.msg.<entry.id>`.
 - Emergency: title "EMERGENCY", body "The wearer needs help now. Open to acknowledge.", category `GLOVE_EMERGENCY`, interruptionLevel `.timeSensitive` (silently degrades to active without the entitlement — we do NOT add the entitlement), threadIdentifier `glove.emergency`; requests `glove.emg.0` (trigger nil) and `glove.emg.<k>` for k = 1…19 with `UNTimeIntervalNotificationTrigger(timeInterval: k*emergencyRepeatSeconds, repeats: false)`.
 - Disconnect: id `glove.disconnect`, title "Glove disconnected", body "No connection to the glove for 30 seconds. Messages cannot arrive until it reconnects.", time-interval trigger.
-- `willPresent`: emergency → `[.banner, .list]` (in-app loop plays the sound); others → `[.banner, .list, .sound]`.
-- `didReceive`: action `ACK_EMERGENCY` → `AppModel.shared.acknowledgeEmergency()` on the main actor; then call the completion handler.
+- Test (`postTest(emergency:)`, orchestrator 2026-12-24): id `glove.test.msg` (message content, body "Test message from SensorGlove") or `glove.test.emg` (emergency title/sound/`.timeSensitive`, body "Test emergency alert", category `GLOVE_STATUS` so it has no Acknowledge action); trigger `UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)`.
+- `willPresent`: request identifier has prefix `glove.emg.` → `[.banner, .list]` (in-app loop plays the sound); all others (including `glove.test.emg`) → `[.banner, .list, .sound]`. Use the completion-handler signature `userNotificationCenter(_:willPresent:withCompletionHandler:)`.
+- `didReceive` (completion-handler signature `userNotificationCenter(_:didReceive:withCompletionHandler:)`): action `ACK_EMERGENCY` → `Task { @MainActor in AppModel.shared.acknowledgeEmergency(); completionHandler() }` (AppModel is `@MainActor`; a synchronous call from this nonisolated method does not compile). Other responses → `completionHandler()` immediately.
+- `NotificationManager` keeps `private var appActive = false` (set by `setAppActive`) and an `AlarmSoundPlayer`; `startEmergencyAlerts` starts the loop when `appActive`, `stopEmergencyAlerts` and `setAppActive(false, …)` stop it.
 - `AlarmSoundPlayer` (W5, `Notifications/AlarmSoundPlayer.swift`): `AVAudioSession` category `.playback`, `AVAudioPlayer` on `glove_emergency.wav`, `numberOfLoops = -1`; `start()` / `stop()`.
-- Pure helper for tests: `enum NotificationContentFactory { static func message(_:) -> UNNotificationRequest; static func emergencyRequests(_ entry: LogEntry, repeatSeconds: Int) -> [UNNotificationRequest]; static func disconnect(after:) -> UNNotificationRequest }`.
+- Pure helper for tests: `enum NotificationContentFactory { static let messageSoundFile = "glove_message.wav"; static let emergencySoundFile = "glove_emergency.wav"; static func message(_ entry: LogEntry) -> UNNotificationRequest; static func emergencyRequests(_ entry: LogEntry, repeatSeconds: Int) -> [UNNotificationRequest]; static func disconnect(after seconds: TimeInterval) -> UNNotificationRequest; static func test(emergency: Bool) -> UNNotificationRequest }`. `UNNotificationSound` exposes no public name, so tests assert `content.sound != nil` plus the constants and bundle presence, never sound equality.
 
 ### 3.6 AppDelegate (W5) and App entry (W4)
 ```swift
@@ -370,7 +386,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 ```
 
 ### 3.7 UI (W4) — reads `@EnvironmentObject var model: AppModel`; uses only the API in §3.4
-`RootView` = `TabView` with tabs **Live** (`DashboardView`), **Messages** (`LogView`), **Settings** (`SettingsView`), plus `.fullScreenCover(isPresented:)` bound to `model.emergencyActive` showing `EmergencyAlarmView` (button "Acknowledge" → `model.acknowledgeEmergency()`; not dismissible otherwise). Calibration = sheet `CalibrationView(mode: .full | .reZero)` from Dashboard/Settings. Settings test buttons call `NotificationManager.shared.postTest(emergency:)`. Design system in ARCHITECTURE.md §5.
+`RootView` = `TabView` with tabs **Live** (`DashboardView`), **Messages** (`LogView`), **Settings** (`SettingsView`), plus `.fullScreenCover(isPresented: Binding(get: { model.emergencyActive }, set: { _ in }))` (the property is `private(set)`, so no `$model.emergencyActive`) showing `EmergencyAlarmView` (button "Acknowledge" → `model.acknowledgeEmergency()`; not dismissible otherwise). Calibration = sheet `CalibrationView(mode: .full | .reZero)` from Dashboard/Settings. Settings test buttons call `NotificationManager.shared.postTest(emergency:)`. Design system in ARCHITECTURE.md §5.
+Pinned SwiftUI patterns (orchestrator, 2026-12-24):
+- `model.log` and `model.settings` are nested `ObservableObject`s; changes to them do **not** re-render views that only observe `model`. Pass them down and observe them directly: `LogView(log: model.log)` with `@ObservedObject var log: MessageLogStore`; `SettingsView` has `@ObservedObject var settings: SettingsStore` (initialised from `model.settings`) and binds toggles/picker with `$settings.messageAlerts`, `$settings.disconnectAlert`, `$settings.emergencyRepeatSeconds`.
+- `RootView.onAppear { model.scenePhaseChanged(isActive: UIApplication.shared.applicationState == .active) }` in addition to the App-level `onChange(of: scenePhase)` (which may not fire for the initial phase).
+- `lastError` is shown transiently (e.g. an alert or banner) and then `model.clearError()` is called.
 
 ---
 
@@ -380,3 +400,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 - Bundle id `io.github.sagar26s.sensorglove`, display name `SensorGlove`, `MARKETING_VERSION 1.0.0`.
 - Artifact name `SensorGlove-ipa` containing `SensorGlove.ipa`; firmware artifacts `glove-firmware-bin-wifi0` and `glove-firmware-bin-wifi1` (the `--output-dir` contents of each compile).
 - Wi-Fi variant is selected on CI with `--build-property "compiler.cpp.extra_flags=-DGLOVE_ENABLE_WIFI=1"` (verified: core 4.0.0 `recipe.cpp.o.pattern` starts with `{compiler.cpp.extra_flags}`), so `glove_config.h` must use `#ifndef GLOVE_ENABLE_WIFI`.
+
+### 4.1 Info.plist and project settings (orchestrator, 2026-12-24 — W6 owns; nobody else adds keys)
+XcodeGen's generated plist only auto-adds `CFBundleIdentifier`, `CFBundleInfoDictionaryVersion`, `CFBundleExecutable`, `CFBundleName`, `CFBundleDevelopmentRegion`, `CFBundlePackageType`, and **hard-codes** `CFBundleShortVersionString = 1.0` / `CFBundleVersion = 1` (verified in XcodeGen `InfoPlistGenerator`). So `info.properties` of the app target must contain exactly:
+| Key | Value |
+|---|---|
+| `CFBundleDisplayName` | `SensorGlove` |
+| `CFBundleShortVersionString` | `$(MARKETING_VERSION)` |
+| `CFBundleVersion` | `$(CURRENT_PROJECT_VERSION)` |
+| `UILaunchScreen` | `{}` (empty dict) |
+| `UIApplicationSceneManifest` | `{UIApplicationSupportsMultipleScenes: false}` |
+| `UIBackgroundModes` | `[bluetooth-central]` |
+| `NSBluetoothAlwaysUsageDescription` | `SensorGlove uses Bluetooth to receive messages from the glove, including when the phone is locked.` |
+| `UISupportedInterfaceOrientations` | `[UIInterfaceOrientationPortrait]` |
+| `UIRequiresFullScreen` | `true` |
+| `ITSAppUsesNonExemptEncryption` | `false` |
+No notification-related plist keys exist or are needed. No entitlements.
+Build settings (project-level `settings.base`): `SWIFT_VERSION: "5.0"`, `SWIFT_STRICT_CONCURRENCY: minimal`, `MARKETING_VERSION: 1.0.0`, `CURRENT_PROJECT_VERSION: "1"` (CI overrides it), `IPHONEOS_DEPLOYMENT_TARGET: "16.0"`. **Do not set** `SWIFT_DEFAULT_ACTOR_ISOLATION`, `SWIFT_APPROACHABLE_CONCURRENCY` or any `SWIFT_UPCOMING_FEATURE_*` (the code assumes nonisolated-by-default Swift 5 semantics).
+Sources: `SensorGlove` as a normal group source (default `type: group`; never `type: folder`/`syncedFolder`) so `.wav` files land flat in the bundle root where `UNNotificationSoundName` and `Bundle.main.url(forResource:withExtension:)` find them; `Info.plist` files are never added to build phases by XcodeGen, so the generated `ios/SensorGlove/Info.plist` inside the source tree is safe. Test target sources: `SensorGloveTests` plus `- path: ../protocol/test_vectors.json` with `buildPhase: resources`.

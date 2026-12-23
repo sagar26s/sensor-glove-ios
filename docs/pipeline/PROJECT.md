@@ -41,7 +41,7 @@ Out of scope: App Store/TestFlight, push notifications, Critical Alerts, multipl
 - Repo: `sagar26s/sensor-glove-ios` (private).
   - Only the conductor and the final validator push. Workers never push or run git network commands.
   - CI results are read via `gh api repos/sagar26s/sensor-glove-ios/actions/...` (REST).
-- CI budget: a private repo on the Free plan gets about 200 macOS runner minutes a month (10x multiplier), which is roughly 20 iOS runs. Push to CI only at checkpoints (PLAN.md).
+- CI budget: the repo was made **public** on 2026-12-24, so standard GitHub-hosted runners (incl. macOS) are free. Each iOS run still takes ~10–15 min of wall time: push to CI only at checkpoints (PLAN.md) and batch fixes.
 - Firmware board setting for the user: **ESP32 Dev Module + Partition Scheme "Huge APP (3MB No OTA/1MB SPIFFS)"**. The NodeMCU-32S entry has a fixed 1.25 MB app slot.
 
 ## Definition of done

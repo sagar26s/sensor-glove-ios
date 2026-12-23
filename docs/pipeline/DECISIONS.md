@@ -115,6 +115,7 @@ Each entry gives the decision, the reason, and the rejected alternatives. Facts 
 
 ## 2026-12-24 — D12: CI economy and push discipline
 - **Decision**: path-filtered workflows, `cancel-in-progress`, test + build in one macOS job, only the conductor/validator push at checkpoints, and a 6-iOS-run budget before reporting back.
+- **Superseded in part (2026-12-24, D19)**: the 6-run cap is lifted because the repo is now public.
 - **Why**: a private repo on the Free plan gets 2,000 included minutes with a 10× macOS multiplier, about 200 macOS minutes a month (verified, GitHub billing docs and third-party summaries).
 - **Rejected**: CI on every worker change.
 
@@ -122,3 +123,34 @@ Each entry gives the decision, the reason, and the rejected alternatives. Facts 
 - **Decision**: open GATT permissions.
 - **Why**: bonding with an ESP32 that has no display adds failure modes (stale bonds after reflash, iOS "Forget device" steps) that we cannot test before the deadline. The data is not sensitive, and the range is short.
 - **Rejected**: Just Works bonding with encrypted permissions. Candidate for v2.
+
+## 2026-12-24 — Orchestrator review (Phase 2): changes to the plan
+
+### D14: `GloveLinkDelegate` is `@MainActor`; BLE callbacks hop with `MainActor.assumeIsolated`
+- **Decision**: INTERFACES §3.3 now declares `@MainActor protocol GloveLinkDelegate`. `GloveBLEManager` stays nonisolated, uses `queue: nil`, and wraps every delegate call in `MainActor.assumeIsolated { }`. `GloveBLEManager.init()` and `NotificationManager.init` have no side effects; live updates default to enabled.
+- **Why**: a `@MainActor` `AppModel` conforming to a nonisolated protocol is a diagnostic whose severity in Swift 5 mode on the Xcode 26 compiler we cannot test here. Matching isolation removes the question. `assumeIsolated` is `@available(SwiftStdlib 5.1) @_alwaysEmitIntoClient` (verified, swiftlang/swift `stdlib/public/Concurrency/MainActor.swift`), so it works on iOS 16. It is synchronous, so STATE/EVENT order is kept (a `Task {}` hop could reorder them).
+- **Rejected**: `Task { @MainActor in }` hops for BLE data (ordering, and tests would need to await); making `GloveBLEManager` `@MainActor` (the same conformance question, moved to the CoreBluetooth delegates).
+
+### D15: `startEmergencyAlerts(_:repeatSeconds:)`, plus `AppModel.clearError()`
+- **Decision**: the repeat interval is passed by AppModel instead of being read by NotificationManager. `clearError()` was added so the UI can dismiss `lastError`.
+- **Why**: NotificationManager is nonisolated and cannot synchronously read the `@MainActor` model's settings. Without `clearError()`, the UI could not reset an error once shown.
+
+### D16: Suppress the STATE emergency flag after a local acknowledge until the glove reports it clear
+- **Decision**: amendment to INTERFACES §3.4 rule 5 (`suppressStateEmergency`). Also pinned: an alarm raised by STATE gets a synthesized entry that is not logged.
+- **Why**: the original rule re-raised the alarm from the next 100 ms STATE frame that was already in flight when the ACK was sent, so the alarm would reappear right after Acknowledge.
+
+### D17: Pinned notification details (test notifications, `willPresent`, `didReceive`, sound assertions)
+- **Decision**: test notifications have ids `glove.test.msg` / `glove.test.emg`. The test emergency uses category `GLOVE_STATUS`. `willPresent` suppresses sound only for the prefix `glove.emg.`. `didReceive` uses `Task { @MainActor in … }`. Tests do not compare `UNNotificationSound` instances (no public name); the factory exposes the file-name constants.
+- **Why**: without these, the foreground test emergency would be silent, a synchronous call to AppModel from the nonisolated delegate would not compile, and the sound-equality test would rest on undocumented `isEqual`.
+
+### D18: Info.plist keys and project settings pinned (INTERFACES §4.1); firmware header placement pinned (INTERFACES §2.2)
+- **Decision**: `CFBundleShortVersionString`/`CFBundleVersion` map to build settings, and a scene manifest is added. Default actor isolation must not be set. Sources are groups, not folder references. On the firmware side: string constants are `#define`s, the `Gest`/`CalState` enums and the needed `extern`s live in `glove_core.h`, and `glove_web.h` includes its libraries inside `#if`.
+- **Why**: XcodeGen hard-codes the versions to 1.0/1 otherwise (verified, `InfoPlistGenerator`). The CI build number would be lost. Folder references would put the WAVs in a subfolder that notifications cannot find. In the header, a `const char*` global would be multiply defined across the Arduino translation units.
+
+### D19: CI budget lifted — repo is public
+- **Decision**: the user made `sagar26s/sensor-glove-ios` public, so standard runners are free. There is no hard cap on runs. Fixes are still batched (~10–15 min per iOS run). Stop and report after 6 consecutive failing iOS runs.
+- **Why**: the conductor relayed the user's decision on 2026-12-24.
+
+### D20: Shared `swift_static_check.sh`; W2 in wave 2; T6 tolerance ±40 ms
+- **Decision**: one grep script with the extended banned-API list replaces the inline grep. W2 runs after W1, because its acceptance needs W1's code to compile. The calibration-timing tolerance is widened to ±40 ms.
+- **Why**: one list instead of three drifting copies. W2 cannot build or run anything without W1's `.cpp` files. With a 20 ms sampling period and 5 ms harness ticks, the first transition may lag by up to ~25 ms, so ±25 would be flaky.
