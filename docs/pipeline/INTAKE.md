@@ -45,3 +45,7 @@ The app must:
 3. App ↔ firmware contract documented in INTERFACES.md and implemented identically on both sides (shared test vectors).
 4. Install guide for Windows + Sideloadly + iPhone (verified steps), and a firmware upload note.
 5. Known limitations listed honestly (silent switch, 7-day signing, no real-device BLE test possible in CI).
+
+## Repo status (conductor, 01:52)
+- /home/claude/sensor-glove IS the git clone of github.com/sagar26s/sensor-glove-ios (private, branch `main`, first commit pushed).
+- `git push` works from this folder. `gh api repos/sagar26s/sensor-glove-ios/...` (REST only; no GraphQL, no repo creation) works for reading Actions runs/logs and artifacts, e.g. `gh api repos/sagar26s/sensor-glove-ios/actions/runs`. The git proxy allows at most 2 concurrent git network operations on this repo — only the conductor and the final validator push; workers never push.
