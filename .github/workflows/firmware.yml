@@ -1,0 +1,103 @@
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "firmware/**"
+      - "protocol/**"
+      - ".github/workflows/firmware.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ESP32_INDEX_URL: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Host simulation harness
+        run: bash firmware/test/run_tests.sh
+
+  compile:
+    name: compile (Wi-Fi ${{ matrix.wifi }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        wifi: [0, 1]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.6.1
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.arduino15/staging
+            ~/.arduino15/packages
+          key: esp32-4.0.0
+
+      - name: Install esp32 core 4.0.0
+        run: |
+          arduino-cli core update-index --additional-urls "$ESP32_INDEX_URL"
+          arduino-cli core install esp32:esp32@4.0.0 --additional-urls "$ESP32_INDEX_URL"
+
+      - name: Compile
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32:PartitionScheme=huge_app \
+            --build-property "compiler.cpp.extra_flags=-DGLOVE_ENABLE_WIFI=${{ matrix.wifi }}" \
+            --output-dir build/wifi${{ matrix.wifi }} \
+            --warnings default \
+            firmware/glove_firmware
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: glove-firmware-bin-wifi${{ matrix.wifi }}
+          path: build/wifi${{ matrix.wifi }}/
+          if-no-files-found: error
+          retention-days: 14
+
+  # Informational only: does the BLE-only image fit the NodeMCU-32S 1.25 MB app slot?
+  nodemcu-size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.6.1
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.arduino15/staging
+            ~/.arduino15/packages
+          key: esp32-4.0.0
+
+      - name: Install esp32 core 4.0.0
+        run: |
+          arduino-cli core update-index --additional-urls "$ESP32_INDEX_URL"
+          arduino-cli core install esp32:esp32@4.0.0 --additional-urls "$ESP32_INDEX_URL"
+
+      - name: Compile for NodeMCU-32S (size report)
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:nodemcu-32s \
+            --build-property "compiler.cpp.extra_flags=-DGLOVE_ENABLE_WIFI=0" \
+            firmware/glove_firmware

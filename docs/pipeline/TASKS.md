@@ -161,3 +161,13 @@ Acceptance criteria:
    - recalibrate after the first flash; optional Wi-Fi fallback via `#define GLOVE_ENABLE_WIFI 1` in `glove_config.h`.
 8. `README.md`: what this is, repo layout, links to INSTALL/FIRMWARE, CI badges for both workflows.
 9. Local: the YAML parse check (PLAN §3.1) passes for both workflows and `project.yml`, and `python3 tools/gen_icon.py --check` exits 0. CI-only: both workflows run green once the other tasks are in.
+
+## Agent ids (conductor, for SendMessage resume)
+| Task | Agent id | Wave |
+|---|---|---|
+| W1 | aa7e94d022ddf8d90 | 1 |
+| W3 | aa5314e3d355d61dd | 1 |
+| W4 | a7365927d3e3d732b | 1 |
+| W5 | a9acb5f5611c38694 | 1 |
+| W6 | abb0d5f44b08e8c52 | 1 |
+| W2 | a3e6fee41251951fc | 2 |

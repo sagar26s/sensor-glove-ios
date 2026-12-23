@@ -1,0 +1,72 @@
+# XcodeGen 2.49.1 spec: xcodegen generate --spec ios/project.yml
+# Generated (gitignored): ios/SensorGlove.xcodeproj and ios/SensorGlove/Info.plist
+name: SensorGlove
+options:
+  bundleIdPrefix: io.github.sagar26s
+  deploymentTarget:
+    iOS: "16.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    MARKETING_VERSION: 1.0.0
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+
+targets:
+  SensorGlove:
+    type: application
+    platform: iOS
+    sources:
+      - SensorGlove
+    info:
+      path: SensorGlove/Info.plist
+      properties:
+        CFBundleDisplayName: SensorGlove
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes:
+          - bluetooth-central
+        NSBluetoothAlwaysUsageDescription: SensorGlove uses Bluetooth to receive messages from the glove, including when the phone is locked.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.sagar26s.sensorglove
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Manual
+        DEVELOPMENT_TEAM: ""
+
+  SensorGloveTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - SensorGloveTests
+      - path: ../protocol/test_vectors.json
+        buildPhase: resources
+    dependencies:
+      - target: SensorGlove
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  SensorGlove:
+    build:
+      targets:
+        SensorGlove: all
+        SensorGloveTests: [test]
+    test:
+      config: Debug
+      targets:
+        - SensorGloveTests
+    archive:
+      config: Release

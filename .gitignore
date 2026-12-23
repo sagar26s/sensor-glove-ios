@@ -2,3 +2,10 @@ firmware/test/sim
 *.o
 .DS_Store
 build/
+firmware/test/generated_vectors.h
+firmware/test/d2.json
+ios/SensorGlove.xcodeproj/
+ios/SensorGlove/Info.plist
+DerivedData/
+*.ipa
+__pycache__/
