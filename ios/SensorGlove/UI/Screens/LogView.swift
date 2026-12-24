@@ -90,9 +90,10 @@ struct LogView: View {
     let isEmergency = entry.kind == .emergency
     return HStack(alignment: .top, spacing: Space.m) {
       Image(systemName: eventSymbol(for: entry))
-        .font(.title3)
+        .font(.system(size: 16, weight: .semibold))
         .foregroundColor(eventTint(for: entry))
-        .frame(minWidth: 28)
+        .frame(width: 36, height: 36)
+        .background(Circle().fill(eventTint(for: entry).opacity(0.15)))
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: Space.xs) {
         Text(entry.text)
@@ -108,7 +109,7 @@ struct LogView: View {
   private func rowDetail(_ entry: LogEntry) -> some View {
     HStack(spacing: Space.s) {
       Text(Self.timeFormatter.string(from: entry.date))
-        .font(Typo.metric)
+        .font(Typo.caption.monospacedDigit())
       if entry.receivedLate {
         Text("received late")
           .font(Typo.caption)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Full-screen alarm. It closes only when the emergency is cleared.
 struct EmergencyAlarmView: View {
@@ -20,7 +21,12 @@ struct EmergencyAlarmView: View {
       .padding(Space.xl)
     }
     .foregroundColor(.white)
-    .onAppear(perform: startPulse)
+    .onAppear {
+      // Auto-lock would stop the looping alarm sound.
+      UIApplication.shared.isIdleTimerDisabled = true
+      startPulse()
+    }
+    .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
   }
 
   private var message: some View {

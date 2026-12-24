@@ -15,7 +15,8 @@ struct SettingsView: View {
     "Notification sounds follow the silent switch. Focus or Do Not Disturb can also hide alerts. The alarm sound inside the app plays only while the app is open on screen.",
     "With a free Apple ID the app stops opening after 7 days. Sideload it again with Sideloadly.",
     "Do not swipe the app away in the app switcher. A force-quit app cannot receive messages.",
-    "iOS may reopen the app for glove messages if the system closed it, but not after you force-quit it. Open the app again after restarting the phone.",
+    "iOS may reopen the app for glove messages if the system closed it, but not after you force-quit it or switch Bluetooth off and on. After restarting the phone, unlock it and open the app.",
+    "Only one phone can be connected to the glove at a time.",
     "The Bluetooth link has no pairing or encryption. Anyone nearby could connect to the glove.",
     "Automated tests do not use a real glove or phone over Bluetooth. Check alerts yourself before relying on them."
   ]
@@ -23,6 +24,7 @@ struct SettingsView: View {
   var body: some View {
     Form {
       notificationSection
+      repeatSection
       testSection
       gloveSection
       dataSection
@@ -38,16 +40,18 @@ struct SettingsView: View {
     Section(header: Text("Notifications")) {
       Toggle("Message alerts", isOn: $settings.messageAlerts)
       Toggle("Disconnect alert", isOn: $settings.disconnectAlert)
-      VStack(alignment: .leading, spacing: Space.s) {
-        Text("Emergency repeat")
-        Picker("Emergency repeat", selection: $settings.emergencyRepeatSeconds) {
-          Text("Every 30 s").tag(30)
-          Text("Every 60 s").tag(60)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+    }
+  }
+
+  private var repeatSection: some View {
+    Section(header: Text("Emergency repeat"),
+            footer: Text("Alerts repeat until you acknowledge. After about 19 minutes they come every 60 s.")) {
+      Picker("Emergency repeat", selection: $settings.emergencyRepeatSeconds) {
+        Text("Every 30 s").tag(30)
+        Text("Every 60 s").tag(60)
       }
-      .padding(.vertical, Space.xs)
+      .pickerStyle(.segmented)
+      .labelsHidden()
     }
   }
 
@@ -95,13 +99,15 @@ struct SettingsView: View {
   private var aboutSection: some View {
     Section(header: Text("About")) {
       infoRow(title: "Version", value: appVersion)
-      ForEach(Self.limitations, id: \.self) { item in
-        Label {
-          Text(item)
-            .font(.footnote)
-        } icon: {
-          Image(systemName: "info.circle")
-            .foregroundColor(.secondary)
+      DisclosureGroup("Limitations") {
+        ForEach(Self.limitations, id: \.self) { item in
+          Label {
+            Text(item)
+              .font(.footnote)
+          } icon: {
+            Image(systemName: "info.circle")
+              .foregroundColor(.secondary)
+          }
         }
       }
     }

@@ -1,8 +1,8 @@
 /*
   glove_firmware.ino  (2-sensor version, firmware 2.0.0)
   Gesture-communication glove: printed graphene strain sensors + ESP32
-  Board: Arduino IDE > Tools > Board "ESP32 Dev Module",
-         Partition Scheme "Huge APP (3MB No OTA/1MB SPIFFS)"   (esp32 core 4.0.0)
+  Board: Arduino IDE > Tools > Board "NodeMCU-32S", default settings (esp32 core 4.0.0)
+  With GLOVE_ENABLE_WIFI = 1: "ESP32 Dev Module" + Partition Scheme "Huge APP (3MB No OTA/1MB SPIFFS)"
   Wiring (each sensor is the top half of a voltage divider):
       3V3 -- sensor --+-- GPIO pin
                       +-- fixed resistor -- GND

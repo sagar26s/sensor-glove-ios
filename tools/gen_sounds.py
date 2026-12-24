@@ -6,6 +6,7 @@ sum() changed its float algorithm in Python 3.12).
 
   python3 tools/gen_sounds.py           write both files
   python3 tools/gen_sounds.py --check   regenerate in memory, verify committed files
+                                        (same format and length, samples within 1)
 """
 import argparse
 import io
@@ -121,6 +122,30 @@ def inspect(data, peak_range, expected_seconds):
     return summary, problems
 
 
+def compare(committed, fresh):
+    """Problems if the files differ in header, length, or any sample by more than 1.
+
+    The tolerance is for math.sin/exp differences between platform maths libraries.
+    """
+    def read(data):
+        with wave.open(io.BytesIO(data), "rb") as reader:
+            params = reader.getparams()
+            raw = reader.readframes(params.nframes)
+        return params, struct.unpack("<%dh" % (len(raw) // 2), raw)
+
+    fresh_params, fresh_values = read(fresh)
+    params, values = read(committed)
+    # The wave module writes a 44-byte header; it and the file size must match exactly.
+    if (params != fresh_params or committed[:44] != fresh[:44]
+            or len(committed) != len(fresh) or len(values) != len(fresh_values)):
+        return ["format or frame count differs from generator output"]
+    off = 0
+    for a, b in zip(values, fresh_values):
+        if abs(a - b) > 1:
+            off += 1
+    return ["%d samples differ from generator output by more than 1" % off] if off else []
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate SensorGlove alert sounds.")
     parser.add_argument("--check", action="store_true",
@@ -142,10 +167,9 @@ def main():
         committed = path.read_bytes()
         try:
             summary, problems = inspect(committed, peak_range, seconds)
+            problems += compare(committed, fresh)
         except (wave.Error, EOFError, struct.error) as error:
             summary, problems = "unreadable", [str(error) or "truncated file"]
-        if committed != fresh:
-            problems.append("differs from generator output")
         status = "FAIL" if problems else "OK"
         print("%s %s: %s%s" % (status, name, summary,
                                "".join("; " + p for p in problems)))

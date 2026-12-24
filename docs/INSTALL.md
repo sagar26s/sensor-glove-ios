@@ -45,7 +45,8 @@ With a free Apple ID the app stops working 7 days after it is signed, and you ca
 
 - **Silent mode** mutes notification sounds, emergencies included ([Apple](https://support.apple.com/guide/iphone/silence-iphone-iph81c7fd7d1/ios)). The full-screen alarm inside the app is designed to sound while the app is open on screen.
 - **No Critical Alerts, no Time Sensitive entitlement**: a Focus can silence the alerts unless you allow the app (section 4).
-- **Emergency repeats stop** after 20 alerts (about 10 minutes at 30 s, 20 minutes at 60 s).
+- **Emergency alerts repeat** until you acknowledge them in the app or on the glove (every 30 s, after about 19 minutes every 60 s; with the 60 s setting, every 60 s throughout).
+- **One phone at a time**: a second phone cannot connect while the first is connected.
 - **7-day signing**: an expired app cannot alert you. Re-sign before it expires.
 - **Do not force-quit the app** (do not swipe it away in the app switcher). iOS then does not relaunch it for Bluetooth events until you open it again ([Apple QA1962](https://developer.apple.com/library/archive/qa/qa1962/_index.html)).
 - **Background relaunch rules** ([Apple QA1962](https://developer.apple.com/library/archive/qa/qa1962/_index.html)):
@@ -63,5 +64,5 @@ With a free Apple ID the app stops working 7 days after it is signed, and you ca
 | Sideloadly does not see the iPhone | Unlock it and accept **Trust**; try another cable or port; reinstall the web versions of iTunes and iCloud and reboot ([Sideloadly FAQ](https://sideloadly.io/faq)). |
 | "Maximum 3 apps" or App ID limit | Remove another sideloaded app, or wait a few days: these are Apple's free-account limits ([Sideloadly FAQ](https://sideloadly.io/faq)). |
 | App will not open | Check section 4, steps 1 and 2. If 7 days have passed, re-sign. |
-| App does not find the glove | Bluetooth on; Settings > SensorGlove > Bluetooth allowed; glove powered; Serial Monitor shows `# BLE: advertising as SensorGlove` ([FIRMWARE.md](FIRMWARE.md)). |
+| App does not find the glove | Bluetooth on; Settings > SensorGlove > Bluetooth allowed; glove powered; no other phone connected to it; Serial Monitor shows `# BLE: advertising as SensorGlove` ([FIRMWARE.md](FIRMWARE.md)). |
 | No sound | Silent mode off, volume up ([Apple](https://support.apple.com/guide/iphone/silence-iphone-iph81c7fd7d1/ios)); notification and Focus settings (section 4). |

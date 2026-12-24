@@ -8,6 +8,10 @@ enum Palette {
   static let warning: Color = dynamic(light: 0xD97706, dark: 0xFBBF24)
   static let danger: Color = dynamic(light: 0xDC2626, dark: 0xF87171)
   static let emergency: Color = dynamic(light: 0xB91C1C, dark: 0xB91C1C)
+  // Fixed in both modes: white text on these fills is at least 4.8:1.
+  static let brandFill: Color = dynamic(light: 0x4F46E5, dark: 0x4F46E5)
+  static let heroEnd: Color = dynamic(light: 0x7C3AED, dark: 0x7C3AED)
+  static let alertStart: Color = dynamic(light: 0xDC2626, dark: 0xDC2626)
   static let background = Color(uiColor: .systemGroupedBackground)
   static let card = Color(uiColor: .secondarySystemGroupedBackground)
   static let track = Color(uiColor: .tertiarySystemFill)

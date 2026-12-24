@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import UIKit
 
 /// The single object the UI and the AppDelegate talk to (INTERFACES §3.4).
 @MainActor final class AppModel: ObservableObject, GloveLinkDelegate {
@@ -33,6 +34,8 @@ import Combine
     private var lastSeenState: GloveState?
     /// Newest event the user's last acknowledge covers; an older EMERGENCY must not re-raise.
     private var acknowledgedThrough: (bootId: UInt16, seq: UInt32)?
+    /// Newest event the running alarm already stands for; nil when unknown or no alarm runs.
+    private var alarmCovers: (bootId: UInt16, seq: UInt32)?
     private var isAppActive: Bool?
 
     init(link: GloveLink, notifier: GloveNotifying, log: MessageLogStore, settings: SettingsStore) {
@@ -46,6 +49,16 @@ import Combine
         )
         self.linkState = link.state
         link.delegate = self
+
+        lastMessage = log.entries.first { $0.kind == .message || $0.kind == .emergency }
+        // No notifier calls here: the scheduled repeats are still in iOS.
+        if let saved = settings.activeEmergency {
+            emergencyEntry = saved
+            emergencyActive = true
+            if let bootId = saved.bootId, let seq = saved.seq {
+                alarmCovers = (bootId: bootId, seq: seq)
+            }
+        }
     }
 
     // MARK: - Actions
@@ -54,6 +67,10 @@ import Combine
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         notifier.registerCategories()
         notifier.requestAuthorization()
+        // Relaunched by Bluetooth restoration: no screen, so no 10 Hz STATE stream.
+        if UIApplication.shared.applicationState == .background && isAppActive != true {
+            link.setLiveUpdates(false)
+        }
         link.start()
     }
 
@@ -70,7 +87,8 @@ import Combine
         suppressStateEmergency = true
         notifier.stopEmergencyAlerts()
         emergencyActive = false
-        emergencyEntry = nil
+        setEmergencyEntry(nil)
+        alarmCovers = nil
         if linkState == .ready && link.send(.acknowledgeEmergency) {
             pendingAck = false
         } else {
@@ -106,10 +124,7 @@ import Combine
             glove = nil
             awaitingFirstState = true
             notifier.cancelDisconnectAlert()
-            if pendingAck && link.send(.acknowledgeEmergency) {
-                pendingAck = false
-            }
-        } else if previous == .ready && state == .disconnected && settings.disconnectAlert {
+        } else if previous == .ready && state != .ready && state != .scanning && settings.disconnectAlert {
             notifier.scheduleDisconnectAlert(after: 30)
         }
     }
@@ -122,12 +137,14 @@ import Combine
         let isFirst = awaitingFirstState && linkState == .ready
         if isFirst {
             awaitingFirstState = false
+            // Before the replay request and before this STATE can raise the alarm.
+            settleAcknowledge(with: state)
             synchronize(with: state)
         }
 
         if state.emergencyActive {
             if !suppressStateEmergency && !emergencyActive {
-                raiseEmergency(LogEntry(
+                let entry = LogEntry(
                     id: UUID(),
                     date: Date(),
                     kind: .emergency,
@@ -136,12 +153,16 @@ import Combine
                     bootId: state.bootId,
                     seq: nil,
                     receivedLate: false
-                ))
+                )
+                raiseEmergency(entry, covers: (bootId: state.bootId, seq: state.lastEventSeq))
             }
         } else {
             suppressStateEmergency = false
             if emergencyActive {
-                clearEmergency()
+                // A rebooted glove reports "clear" without anyone having answered.
+                if emergencyEntry?.bootId == nil || emergencyEntry?.bootId == state.bootId {
+                    clearEmergency()
+                }
             } else if isFirst {
                 // Repeats scheduled by an earlier app process may still be pending.
                 notifier.stopEmergencyAlerts()
@@ -172,6 +193,23 @@ import Combine
         guard linkState == .ready, link.send(command) else {
             lastError = "Glove not connected"
             return
+        }
+    }
+
+    /// D21: a stored or unconfirmed ACK is sent only if it still targets the glove's emergency.
+    private func settleAcknowledge(with state: GloveState) {
+        guard pendingAck || suppressStateEmergency else { return }
+        pendingAck = false
+        guard state.emergencyActive else {
+            suppressStateEmergency = false
+            return
+        }
+        if let mark = acknowledgedThrough,
+           mark.bootId == state.bootId, state.lastEventSeq <= mark.seq {
+            suppressStateEmergency = true
+            link.send(.acknowledgeEmergency)
+        } else {
+            suppressStateEmergency = false
         }
     }
 
@@ -233,11 +271,28 @@ import Combine
                 notifier.postMessage(entry)
             }
         case .emergency:
-            if fresh && !isAlreadyAcknowledged(event) {
-                suppressStateEmergency = false
-                raiseEmergency(entry)
+            guard fresh, !isAlreadyAcknowledged(event) else { break }
+            if endedBeforeSync(event) {
+                notifier.postMessage(entry)
+                break
+            }
+            suppressStateEmergency = false
+            pendingAck = false
+            if emergencyActive, let covered = alarmCovers,
+               covered.bootId == event.bootId, event.seq <= covered.seq {
+                // The same emergency: no new alert, but keep the real entry.
+                if (emergencyEntry?.seq ?? 0) < event.seq {
+                    setEmergencyEntry(entry)
+                }
+            } else {
+                raiseEmergency(entry, covers: (bootId: event.bootId, seq: event.seq))
             }
         case .acknowledged:
+            // An ACK of an older emergency must not stop the running alarm.
+            if emergencyActive, let covered = alarmCovers,
+               covered.bootId == event.bootId, event.seq <= covered.seq {
+                break
+            }
             if emergencyActive {
                 clearEmergency()
             } else {
@@ -249,16 +304,29 @@ import Combine
         }
     }
 
-    private func raiseEmergency(_ entry: LogEntry) {
-        guard !emergencyActive else { return }
+    /// A replayed emergency that the glove had already ended when we reconnected.
+    private func endedBeforeSync(_ event: GloveEvent) -> Bool {
+        guard event.replay, let state = lastSeenState, state.bootId == event.bootId else { return false }
+        return !state.emergencyActive && state.lastEventSeq >= event.seq
+    }
+
+    private func setEmergencyEntry(_ entry: LogEntry?) {
         emergencyEntry = entry
+        settings.activeEmergency = entry
+    }
+
+    /// Also used for a new emergency while one is running: it restarts the alert series.
+    private func raiseEmergency(_ entry: LogEntry, covers: (bootId: UInt16, seq: UInt32)) {
+        alarmCovers = covers
+        setEmergencyEntry(entry)
         emergencyActive = true
         notifier.startEmergencyAlerts(entry, repeatSeconds: settings.emergencyRepeatSeconds)
     }
 
     private func clearEmergency() {
         emergencyActive = false
-        emergencyEntry = nil
+        setEmergencyEntry(nil)
+        alarmCovers = nil
         notifier.stopEmergencyAlerts()
     }
 

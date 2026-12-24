@@ -1,59 +1,71 @@
 import SwiftUI
 import UIKit
 
+enum RootTab: Hashable {
+  case live, messages, settings
+}
+
 struct RootView: View {
   @EnvironmentObject var model: AppModel
   @State private var calibration: CalibrationMode?
-  /// True while the calibration sheet is on screen. The alarm cover cannot be
-  /// presented over it, so the sheet is closed first and the alarm follows.
-  @State private var sheetVisible = false
+  @State private var selection: RootTab
+
+  /// `initialTab` lets the screenshot test open a specific tab.
+  init(initialTab: RootTab = .live) {
+    _selection = State(initialValue: initialTab)
+  }
 
   var body: some View {
-    tabs
-      .tint(Palette.brand)
-      .sheet(item: $calibration, onDismiss: { sheetVisible = false }) { mode in
-        CalibrationView(mode: mode)
-          .environmentObject(model)
-          .onAppear { sheetVisible = true }
-      }
-      .fullScreenCover(isPresented: alarmBinding) {
+    ZStack {
+      tabs
+        .tint(Palette.brand)
+        .sheet(item: $calibration) { mode in
+          CalibrationView(mode: mode)
+            .environmentObject(model)
+        }
+        .alert("Couldn't do that", isPresented: errorBinding, actions: {
+          Button("OK", role: .cancel) {}
+        }, message: {
+          Text(model.lastError ?? "")
+        })
+        .onAppear {
+          model.scenePhaseChanged(isActive: UIApplication.shared.applicationState == .active)
+        }
+        .accessibilityHidden(model.emergencyActive)
+      if model.emergencyActive {
         EmergencyAlarmView()
           .environmentObject(model)
+          .accessibilityAddTraits(.isModal)
+          .transition(.opacity)
+          .zIndex(1)
       }
-      .alert("Couldn't do that", isPresented: errorBinding, actions: {
-        Button("OK", role: .cancel) {}
-      }, message: {
-        Text(model.lastError ?? "")
-      })
-      .onChange(of: model.emergencyActive) { active in
-        if active { calibration = nil }
-      }
-      .onAppear {
-        model.scenePhaseChanged(isActive: UIApplication.shared.applicationState == .active)
-      }
+    }
+    .animation(.easeOut(duration: 0.2), value: model.emergencyActive)
+    .onChange(of: model.emergencyActive) { active in
+      if active { calibration = nil }
+    }
   }
 
   private var tabs: some View {
-    TabView {
+    TabView(selection: $selection) {
       NavigationStack {
         DashboardView(calibration: $calibration)
       }
       .tabItem { Label("Live", systemImage: "waveform.path.ecg") }
+      .tag(RootTab.live)
 
       NavigationStack {
         LogView(log: model.log)
       }
       .tabItem { Label("Messages", systemImage: "text.bubble") }
+      .tag(RootTab.messages)
 
       NavigationStack {
         SettingsView(settings: model.settings, calibration: $calibration)
       }
       .tabItem { Label("Settings", systemImage: "gearshape") }
+      .tag(RootTab.settings)
     }
-  }
-
-  private var alarmBinding: Binding<Bool> {
-    Binding(get: { model.emergencyActive && !sheetVisible }, set: { _ in })
   }
 
   private var errorBinding: Binding<Bool> {

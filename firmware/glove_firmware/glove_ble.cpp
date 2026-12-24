@@ -121,8 +121,14 @@ void bleLoop() {
     lastEventSent = now;
     uint8_t buf[EVENT_LEN];
     encodeOut(fifo[fifoHead], buf);
-    fifoHead = (fifoHead + 1) % FIFO_N;
-    fifoCount--;
-    eventChr.notify(buf, EVENT_LEN);   // sends buf; the readable value stays the latest event
+    // Per-connection notify: the broadcast overload returns OK even when a send fails.
+    // Sending buf leaves the readable value (the latest event) untouched.
+    bool sent = true;                    // no subscriber left: drop, the app asks for a replay
+    for (uint16_t conn : eventChr.getSubscribedConnections())
+      if (!eventChr.notify(conn, buf, EVENT_LEN)) sent = false;   // e.g. link congested: try again
+    if (sent) {
+      fifoHead = (fifoHead + 1) % FIFO_N;
+      fifoCount--;
+    }
   }
 }

@@ -147,6 +147,10 @@ final class GloveBLEManager: NSObject, GloveLink, CBCentralManagerDelegate, CBPe
             return
         }
         peripheral.setNotifyValue(true, for: event)
+        // A restored connection may already be notifying; do not depend on a callback.
+        if event.isNotifying {
+            becomeReady(peripheral)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral,
@@ -156,15 +160,7 @@ final class GloveBLEManager: NSObject, GloveLink, CBCentralManagerDelegate, CBPe
             restartConnection(peripheral)
             return
         }
-        setState(.ready)
-        // Issued after .ready so that the first STATE is seen by the model as "first after ready".
-        if let stateCharacteristic = stateCharacteristic {
-            peripheral.setNotifyValue(liveUpdates, for: stateCharacteristic)
-            peripheral.readValue(for: stateCharacteristic)
-        }
-        if let infoCharacteristic = infoCharacteristic {
-            peripheral.readValue(for: infoCharacteristic)
-        }
+        becomeReady(peripheral)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic,
@@ -187,6 +183,19 @@ final class GloveBLEManager: NSObject, GloveLink, CBCentralManagerDelegate, CBPe
     }
 
     // MARK: - Private
+
+    private func becomeReady(_ peripheral: CBPeripheral) {
+        guard state != .ready else { return }
+        setState(.ready)
+        // Issued after .ready so that the first STATE is seen by the model as "first after ready".
+        if let stateCharacteristic = stateCharacteristic {
+            peripheral.setNotifyValue(liveUpdates, for: stateCharacteristic)
+            peripheral.readValue(for: stateCharacteristic)
+        }
+        if let infoCharacteristic = infoCharacteristic {
+            peripheral.readValue(for: infoCharacteristic)
+        }
+    }
 
     /// Order: restored peripheral, saved identifier, system-connected peripheral, scan.
     private func connectOrScan(_ central: CBCentralManager) {

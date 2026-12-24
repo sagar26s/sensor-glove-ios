@@ -7,7 +7,6 @@ final class NotificationManager: NSObject, GloveNotifying, UNUserNotificationCen
     static let shared = NotificationManager()
 
     private var appActive = false
-    private var emergencyActive = false
     private let alarm = AlarmSoundPlayer()
 
     private var center: UNUserNotificationCenter {
@@ -47,9 +46,15 @@ final class NotificationManager: NSObject, GloveNotifying, UNUserNotificationCen
     }
 
     func startEmergencyAlerts(_ entry: LogEntry, repeatSeconds: Int) {
-        if emergencyActive { return }
-        emergencyActive = true
-        for request in NotificationContentFactory.emergencyRequests(entry, repeatSeconds: repeatSeconds) {
+        // Calling this again restarts the series: a request with the same identifier
+        // replaces the pending one and alerts again.
+        let requests = NotificationContentFactory.emergencyRequests(entry, repeatSeconds: repeatSeconds)
+        // Drop only the ids this series does not reuse (30 s mode changed to 60 s).
+        // Removal is asynchronous, so it must not cover ids that are added below.
+        let used = Set(requests.map { $0.identifier })
+        let unused = NotificationContentFactory.emergencyIds.filter { !used.contains($0) }
+        center.removePendingNotificationRequests(withIdentifiers: unused)
+        for request in requests {
             add(request)
         }
         if appActive { alarm.start() }
@@ -61,7 +66,6 @@ final class NotificationManager: NSObject, GloveNotifying, UNUserNotificationCen
         center.removePendingNotificationRequests(withIdentifiers: ids)
         center.removeDeliveredNotifications(withIdentifiers: ids)
         alarm.stop()
-        emergencyActive = false
     }
 
     func setAppActive(_ active: Bool, emergencyActive: Bool) {

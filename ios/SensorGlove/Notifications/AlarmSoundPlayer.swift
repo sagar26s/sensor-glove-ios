@@ -1,10 +1,12 @@
+import AudioToolbox
 import AVFoundation
 import Foundation
 
-/// Loops the emergency sound while the app is in the foreground.
+/// Loops the emergency sound and vibrates while the app is in the foreground.
 /// The `.playback` category keeps it audible with the silent switch on.
 final class AlarmSoundPlayer {
     private var player: AVAudioPlayer?
+    private var vibrationTimer: Timer?
 
     var isPlaying: Bool {
         player?.isPlaying ?? false
@@ -12,6 +14,8 @@ final class AlarmSoundPlayer {
 
     func start() {
         if isPlaying { return }
+        // Before the sound, so the phone still vibrates if audio cannot start.
+        startVibrating()
         guard let url = Bundle.main.url(forResource: "glove_emergency", withExtension: "wav") else { return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -21,10 +25,25 @@ final class AlarmSoundPlayer {
     }
 
     func stop() {
+        vibrationTimer?.invalidate()
+        vibrationTimer = nil
         // Nothing was started, so leave the shared audio session alone.
         guard let current = player else { return }
         current.stop()
         player = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Vibrates now and then every 2 s. Call on the main thread (the timer needs its run loop).
+    private func startVibrating() {
+        if vibrationTimer != nil { return }
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        vibrationTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
+            guard self != nil else {
+                timer.invalidate()
+                return
+            }
+            AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        }
     }
 }

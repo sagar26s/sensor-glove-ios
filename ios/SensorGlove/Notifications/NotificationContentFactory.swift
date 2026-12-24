@@ -20,12 +20,16 @@ enum NotificationContentFactory {
     static let testMessageId = "glove.test.msg"
     static let testEmergencyId = "glove.test.emg"
 
-    static let emergencyCount = 20
+    static let emergencyRepeatId = "glove.emg.r"
+    /// Requests with a numbered id: the immediate one and 19 one-shot repeats.
+    static let emergencyNumberedCount = 20
+    /// The shortest interval iOS allows for a repeating trigger.
+    static let emergencyRepeatInterval: TimeInterval = 60
     static let testDelay: TimeInterval = 3
 
-    /// `glove.emg.0` ... `glove.emg.19`
+    /// Every emergency id: `glove.emg.0` ... `glove.emg.19` and `glove.emg.r`.
     static var emergencyIds: [String] {
-        (0..<emergencyCount).map { "\(emergencyIdPrefix)\($0)" }
+        (0..<emergencyNumberedCount).map { "\(emergencyIdPrefix)\($0)" } + [emergencyRepeatId]
     }
 
     static func message(_ entry: LogEntry) -> UNNotificationRequest {
@@ -35,18 +39,28 @@ enum NotificationContentFactory {
                                      trigger: nil)
     }
 
-    /// The first request fires at once, the k-th after `k * repeatSeconds`.
+    /// One request that fires at once and one that repeats every 60 s until it is removed.
+    /// When `repeatSeconds` is 30, 19 one-shots at `60 * k - 30` seconds fill the gaps
+    /// for about 19 minutes. Order: 0, 1...19, r. iOS keeps at most 64 pending requests.
     /// The text is fixed, so `entry` does not change the content.
     static func emergencyRequests(_ entry: LogEntry, repeatSeconds: Int) -> [UNNotificationRequest] {
-        let interval = max(1, repeatSeconds)
-        return emergencyIds.enumerated().map { index, identifier in
-            let trigger: UNNotificationTrigger? = index == 0
-                ? nil
-                : UNTimeIntervalNotificationTrigger(timeInterval: Double(index * interval), repeats: false)
-            let content = emergencyContent(body: "The wearer needs help now. Open to acknowledge.",
-                                           category: emergencyCategory)
-            return UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
+        var requests = [emergencyRequest(id: "\(emergencyIdPrefix)0", trigger: nil)]
+        if repeatSeconds == 30 {
+            for k in 1..<emergencyNumberedCount {
+                let delay = emergencyRepeatInterval * Double(k) - 30
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delay, repeats: false)
+                requests.append(emergencyRequest(id: "\(emergencyIdPrefix)\(k)", trigger: trigger))
+            }
         }
+        let repeating = UNTimeIntervalNotificationTrigger(timeInterval: emergencyRepeatInterval, repeats: true)
+        requests.append(emergencyRequest(id: emergencyRepeatId, trigger: repeating))
+        return requests
+    }
+
+    private static func emergencyRequest(id: String, trigger: UNNotificationTrigger?) -> UNNotificationRequest {
+        let content = emergencyContent(body: "The wearer needs help now. Open to acknowledge.",
+                                       category: emergencyCategory)
+        return UNNotificationRequest(identifier: id, content: content, trigger: trigger)
     }
 
     static func disconnect(after seconds: TimeInterval) -> UNNotificationRequest {

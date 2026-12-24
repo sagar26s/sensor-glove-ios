@@ -24,7 +24,7 @@ struct CalibrationView: View {
           instructions
           steps
           warnings
-          startButton
+          buttons
         }
         .padding(Space.l)
       }
@@ -163,17 +163,29 @@ struct CalibrationView: View {
   }
 
   private func weakWarning(_ finger: String) -> some View {
-    Label("\(finger) signal is weak. Check the sensor and calibrate again.",
-          systemImage: "exclamationmark.triangle.fill")
-      .font(Font.subheadline.weight(.medium))
-      .foregroundColor(Palette.warning)
-      .frame(maxWidth: .infinity, alignment: .leading)
+    Label {
+      Text("\(finger) signal is weak. Check the sensor and calibrate again.")
+    } icon: {
+      Image(systemName: "exclamationmark.triangle.fill")
+        .foregroundColor(Palette.warning)
+    }
+    .font(Font.subheadline.weight(.medium))
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private var startButton: some View {
-    Button(isDone ? "Start again" : "Start", action: start)
-      .buttonStyle(PrimaryButtonStyle())
-      .disabled(!isReady || isRunning)
+  @ViewBuilder private var buttons: some View {
+    if isDone {
+      VStack(spacing: Space.m) {
+        Button("Done") { dismiss() }
+          .buttonStyle(PrimaryButtonStyle())
+        Button("Start again", action: start)
+          .buttonStyle(SecondaryButtonStyle())
+      }
+    } else {
+      Button("Start", action: start)
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(!isReady || isRunning)
+    }
   }
 
   private func start() {

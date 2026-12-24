@@ -91,7 +91,7 @@ void beginPhase(CalState s) {
 
 void startCal(bool guided) {
   calGuided = guided;
-  emergencyActive = false;
+  if (emergencyActive) acknowledge();
   beginPhase(CAL_OPEN);
   Serial.println(guided ? "# Calibration: hold the hand OPEN and relaxed" : "# Re-zero: hold the hand OPEN and relaxed");
 }

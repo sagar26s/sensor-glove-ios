@@ -333,7 +333,7 @@ static std::string ack_and_recal_behaviour() {
   CHECK(emergencyActive, "no emergency");
   CHECK(command({0x02}), "CAL_ZERO refused");
   CHECK(!emergencyActive, "startCal must clear the emergency");
-  TRY(checkEvents({4}, "re-zero during emergency"));   // no ACK event (INTERFACES 1.5)
+  TRY(checkEvents({4, 5}, "re-zero during emergency"));
   return "";
 }
 

@@ -48,11 +48,12 @@ struct StatusPill: View {
   var body: some View {
     HStack(spacing: Space.xs) {
       Image(systemName: systemImage)
+        .foregroundColor(color)
         .accessibilityHidden(true)
       Text(text)
+        .foregroundColor(.primary)
     }
     .font(Font.subheadline.weight(.semibold))
-    .foregroundColor(color)
     .padding(.horizontal, Space.m)
     .padding(.vertical, Space.s)
     .background(Capsule().fill(color.opacity(0.15)))
@@ -95,9 +96,9 @@ struct FingerBar: View {
 
   @ViewBuilder private var badge: some View {
     if noSignal {
-      FingerBadge(text: "No signal", color: Palette.danger)
+      FingerBadge(text: "No signal", color: Palette.danger, systemImage: "bolt.slash.fill")
     } else if weak {
-      FingerBadge(text: "Weak", color: Palette.warning)
+      FingerBadge(text: "Weak", color: Palette.warning, systemImage: "exclamationmark.triangle.fill")
     }
   }
 
@@ -135,43 +136,52 @@ struct FingerBar: View {
 private struct FingerBadge: View {
   let text: String
   let color: Color
+  let systemImage: String
 
   var body: some View {
-    Text(text)
+    HStack(spacing: Space.xs) {
+      Image(systemName: systemImage)
+        .foregroundColor(color)
+      Text(text)
+        .foregroundColor(.primary)
+    }
       .font(Typo.caption.weight(.semibold))
-      .foregroundColor(color)
       .padding(.horizontal, Space.s)
       .padding(.vertical, Space.xs)
       .background(Capsule().fill(color.opacity(0.15)))
   }
 }
 
-/// 120 pt circular progress with an optional tick at `marker` (0...1).
+/// Circular progress with an optional tick at `marker` (0...1).
 struct HoldRing: View {
   let progress: Double
   let tint: Color
   var marker: Double? = nil
+  var size: CGFloat = 120
+  var lineWidth: CGFloat = 12
+  var trackColor: Color = Palette.track
+  var tickColor: Color = .primary
 
   var body: some View {
     ZStack {
-      Circle().stroke(Palette.track, lineWidth: 12)
+      Circle().stroke(trackColor, lineWidth: lineWidth)
       Circle()
         .trim(from: 0, to: CGFloat(clamped))
-        .stroke(tint, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+        .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
         .rotationEffect(.degrees(-90))
         .animation(.linear(duration: 0.1), value: clamped)
       tick
     }
-    .frame(width: 120, height: 120)
+    .frame(width: size, height: size)
     .padding(Space.s)
   }
 
   @ViewBuilder private var tick: some View {
     if let position = marker {
       Capsule()
-        .fill(Color.primary)
-        .frame(width: 3, height: 18)
-        .offset(y: -60)
+        .fill(tickColor)
+        .frame(width: 4, height: lineWidth + 10)
+        .offset(y: -size / 2)
         .rotationEffect(.degrees(position * 360.0))
     }
   }
@@ -185,7 +195,7 @@ struct HoldRing: View {
 
 struct PrimaryButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
-    FilledButtonBody(configuration: configuration, fill: Palette.brand, foreground: .white)
+    FilledButtonBody(configuration: configuration, fill: Palette.brandFill, foreground: .white)
   }
 }
 

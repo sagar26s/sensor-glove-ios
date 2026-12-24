@@ -35,26 +35,58 @@ final class NotificationContentTests: XCTestCase {
         XCTAssertEqual(request.content.body, "I need water (received late)")
     }
 
-    func testEmergencyRequests() {
+    private func emergencyRequests(repeatSeconds: Int) -> [UNNotificationRequest] {
         let item = entry(kind: .emergency, code: 4, text: "EMERGENCY - come now")
+        return NotificationContentFactory.emergencyRequests(item, repeatSeconds: repeatSeconds)
+    }
 
+    private func assertEmergencyContent(_ requests: [UNNotificationRequest]) {
+        for request in requests {
+            XCTAssertEqual(request.content.title, "EMERGENCY")
+            XCTAssertEqual(request.content.body, "The wearer needs help now. Open to acknowledge.")
+            XCTAssertEqual(request.content.categoryIdentifier, "GLOVE_EMERGENCY")
+            XCTAssertEqual(request.content.threadIdentifier, "glove.emergency")
+            XCTAssertEqual(request.content.interruptionLevel, .timeSensitive)
+            XCTAssertNotNil(request.content.sound)
+        }
+    }
+
+    func testEmergencyRequestsEvery30Seconds() {
+        let requests = emergencyRequests(repeatSeconds: 30)
+
+        XCTAssertEqual(requests.count, 21)
+        let expected = (0..<20).map { "glove.emg.\($0)" } + ["glove.emg.r"]
+        XCTAssertEqual(requests.map { $0.identifier }, expected)
+        guard requests.count == 21 else { return }
+        XCTAssertNil(requests[0].trigger)
+        for k in 1...19 {
+            XCTAssertEqual(interval(requests[k]), Double(60 * k - 30))
+            XCTAssertEqual(requests[k].trigger?.repeats, false)
+        }
+        XCTAssertEqual(interval(requests[20]), 60)
+        XCTAssertEqual(requests[20].trigger?.repeats, true)
+        assertEmergencyContent(requests)
+    }
+
+    func testEmergencyRequestsEvery60Seconds() {
+        let requests = emergencyRequests(repeatSeconds: 60)
+
+        XCTAssertEqual(requests.map { $0.identifier }, ["glove.emg.0", "glove.emg.r"])
+        guard requests.count == 2 else { return }
+        XCTAssertNil(requests[0].trigger)
+        XCTAssertEqual(interval(requests[1]), 60)
+        XCTAssertEqual(requests[1].trigger?.repeats, true)
+        assertEmergencyContent(requests)
+    }
+
+    func testEmergencyIdsCoverEveryRequest() {
+        let ids = NotificationContentFactory.emergencyIds
+
+        XCTAssertEqual(ids.count, 21)
+        XCTAssertEqual(Set(ids).count, 21)
         for repeatSeconds in [30, 60] {
-            let requests = NotificationContentFactory.emergencyRequests(item, repeatSeconds: repeatSeconds)
-
-            XCTAssertEqual(requests.count, 20)
-            XCTAssertEqual(requests.map { $0.identifier }, (0..<20).map { "glove.emg.\($0)" })
-            XCTAssertNil(requests.first?.trigger)
-            for (k, request) in requests.enumerated() {
-                if k > 0 {
-                    XCTAssertEqual(interval(request), Double(k * repeatSeconds))
-                    XCTAssertEqual(request.trigger?.repeats, false)
-                }
-                XCTAssertEqual(request.content.title, "EMERGENCY")
-                XCTAssertEqual(request.content.body, "The wearer needs help now. Open to acknowledge.")
-                XCTAssertEqual(request.content.categoryIdentifier, "GLOVE_EMERGENCY")
-                XCTAssertEqual(request.content.threadIdentifier, "glove.emergency")
-                XCTAssertEqual(request.content.interruptionLevel, .timeSensitive)
-                XCTAssertNotNil(request.content.sound)
+            for request in emergencyRequests(repeatSeconds: repeatSeconds) {
+                XCTAssertTrue(ids.contains(request.identifier))
             }
         }
     }

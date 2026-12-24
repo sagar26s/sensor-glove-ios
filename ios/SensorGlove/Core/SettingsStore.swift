@@ -8,6 +8,7 @@ final class SettingsStore: ObservableObject {
         static let emergencyRepeatSeconds = "settings.emergencyRepeatSeconds"
         static let processorBootId = "processor.bootId"
         static let processorHighestContiguous = "processor.highestContiguous"
+        static let activeEmergency = "emergency.active"
     }
 
     private let defaults: UserDefaults
@@ -42,6 +43,21 @@ final class SettingsStore: ObservableObject {
 
     @Published var processorHighestContiguous: UInt32 {
         didSet { defaults.set(Int(processorHighestContiguous), forKey: Key.processorHighestContiguous) }
+    }
+
+    /// The unacknowledged emergency, so the alarm survives an app relaunch.
+    var activeEmergency: LogEntry? {
+        get {
+            guard let data = defaults.data(forKey: Key.activeEmergency) else { return nil }
+            return try? JSONDecoder().decode(LogEntry.self, from: data)
+        }
+        set {
+            if let entry = newValue, let data = try? JSONEncoder().encode(entry) {
+                defaults.set(data, forKey: Key.activeEmergency)
+            } else {
+                defaults.removeObject(forKey: Key.activeEmergency)
+            }
+        }
     }
 
     init(defaults: UserDefaults = .standard) {

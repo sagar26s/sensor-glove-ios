@@ -1,24 +1,41 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 struct DashboardView: View {
   @EnvironmentObject var model: AppModel
   @Binding var calibration: CalibrationMode?
+  @Environment(\.colorScheme) private var colorScheme
+  @State private var notificationProblem: NotificationProblem?
+
+  private enum NotificationProblem {
+    case denied, silent
+  }
+
+  init(calibration: Binding<CalibrationMode?>) {
+    _calibration = calibration
+  }
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: Space.l) {
+      VStack(alignment: .leading, spacing: Space.m) {
         linkPill
         bluetoothBanner
+        notificationBanner
         statusCard
-        fingersCard
         lastMessageCard
+        fingersCard
         actions
       }
-      .padding(Space.l)
+      .padding(.horizontal, Space.l)
+      .padding(.vertical, Space.m)
     }
     .background(Palette.background.ignoresSafeArea())
     .navigationTitle("Glove")
+    .onAppear(perform: refreshNotificationSettings)
+    .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+      refreshNotificationSettings()
+    }
   }
 
   private var isReady: Bool {
@@ -61,12 +78,38 @@ struct DashboardView: View {
     }
   }
 
+  @ViewBuilder private var notificationBanner: some View {
+    if notificationProblem == .denied {
+      banner(title: "Notifications are off",
+             detail: "You will not be alerted to messages or emergencies while the app is closed or the phone is locked.",
+             showSettings: true)
+    } else if notificationProblem == .silent {
+      banner(title: "Notification sound is off",
+             detail: "Alerts will arrive silently. Turn sounds on for SensorGlove.",
+             showSettings: true)
+    }
+  }
+
+  private func refreshNotificationSettings() {
+    UNUserNotificationCenter.current().getNotificationSettings { settings in
+      let denied = settings.authorizationStatus == .denied
+      let silent = settings.soundSetting == .disabled
+      DispatchQueue.main.async {
+        notificationProblem = denied ? .denied : (silent ? .silent : nil)
+      }
+    }
+  }
+
   private func banner(title: String, detail: String, showSettings: Bool) -> some View {
     Card {
       VStack(alignment: .leading, spacing: Space.s) {
-        Label(title, systemImage: "exclamationmark.triangle.fill")
-          .font(Typo.headline)
-          .foregroundColor(Palette.danger)
+        Label {
+          Text(title)
+        } icon: {
+          Image(systemName: "exclamationmark.triangle.fill")
+            .foregroundColor(Palette.warning)
+        }
+        .font(Typo.headline)
         Text(detail)
           .font(Typo.body)
         if showSettings {
@@ -98,34 +141,72 @@ struct DashboardView: View {
     liveState?.holdFraction ?? 0
   }
 
+  /// Holding both fingers past the Pain mark heads towards an emergency.
+  private var isEscalating: Bool {
+    currentGesture == .emergency || (currentGesture == .both && holdProgress >= 0.375)
+  }
+
+  /// The hero: a gradient card while connected, a plain card otherwise.
   private var statusCard: some View {
-    Card {
-      VStack(spacing: Space.m) {
-        holdRing
-        Text(statusTitle)
-          .font(Typo.title)
-          .multilineTextAlignment(.center)
-        statusHint
+    Group {
+      if isReady {
+        statusContent
+          .padding(Space.l)
+          .background(heroBackground)
+      } else {
+        Card { statusContent }
       }
-      .frame(maxWidth: .infinity)
     }
+    .animation(.easeInOut(duration: 0.25), value: isEscalating)
+  }
+
+  private var heroBackground: some View {
+    let shape = RoundedRectangle(cornerRadius: Space.cardRadius, style: .continuous)
+    return ZStack {
+      shape.fill(gradient(Palette.brandFill, Palette.heroEnd))
+      shape.fill(gradient(Palette.alertStart, Palette.emergency))
+        .opacity(isEscalating ? 1 : 0)
+    }
+    .shadow(color: heroShadow, radius: 12, x: 0, y: 6)
+  }
+
+  private var heroShadow: Color {
+    guard colorScheme == .light else { return Color.clear }
+    return (isEscalating ? Palette.alertStart : Palette.brandFill).opacity(0.25)
+  }
+
+  private func gradient(_ start: Color, _ end: Color) -> LinearGradient {
+    LinearGradient(colors: [start, end], startPoint: .topLeading, endPoint: .bottomTrailing)
+  }
+
+  private var statusContent: some View {
+    VStack(spacing: Space.m) {
+      holdRing
+      Text(statusTitle)
+        .font(Typo.display)
+        .foregroundColor(isReady ? Color.white : Color.primary)
+        .multilineTextAlignment(.center)
+      statusHint
+    }
+    .frame(maxWidth: .infinity)
   }
 
   private var holdRing: some View {
-    HoldRing(progress: holdProgress, tint: ringTint, marker: currentGesture == .both ? 0.375 : nil)
+    HoldRing(progress: holdProgress,
+             tint: isReady ? Color.white : Palette.brand,
+             marker: currentGesture == .both ? 0.375 : nil,
+             size: 160,
+             lineWidth: 14,
+             trackColor: isReady ? Color.white.opacity(0.25) : Palette.track,
+             tickColor: .white)
       .overlay(
         Image(systemName: gestureSymbol(currentGesture))
-          .font(.system(size: 40))
-          .foregroundColor(currentGesture == GestureCandidate.none ? Color.secondary : ringTint)
+          .font(.system(size: 56))
+          .foregroundColor(isReady ? Color.white : Color.secondary)
       )
       .accessibilityElement(children: .ignore)
       .accessibilityLabel("Gesture hold progress")
       .accessibilityValue("\(Int((holdProgress * 100).rounded())) percent")
-  }
-
-  private var ringTint: Color {
-    let towardEmergency = currentGesture == .both && holdProgress >= 0.375
-    return (towardEmergency || currentGesture == .emergency) ? Palette.danger : Palette.brand
   }
 
   private var statusTitle: String {
@@ -137,21 +218,30 @@ struct DashboardView: View {
   @ViewBuilder private var statusHint: some View {
     if let state = liveState {
       if !state.isCalibrated {
-        hint("Not calibrated — tap Calibrate", color: Palette.warning)
+        heroHint("Not calibrated — tap Calibrate")
       }
       if state.gesture == .both {
-        hint("Both fingers: release for Pain, keep holding for Emergency", color: Palette.danger)
+        heroHint("Both fingers: release for Pain, keep holding for Emergency")
       }
     } else if !isReady {
-      hint("Keep the glove powered and close to this phone.", color: Color.secondary)
+      Text("Keep the glove powered and close to this phone.")
+        .font(Font.subheadline)
+        .foregroundColor(.secondary)
+        .multilineTextAlignment(.center)
     }
   }
 
-  private func hint(_ text: String, color: Color) -> some View {
+  private func heroHint(_ text: String) -> some View {
     Text(text)
-      .font(Font.subheadline.weight(.medium))
-      .foregroundColor(color)
+      .font(Font.subheadline.weight(.semibold))
+      .foregroundColor(.white)
       .multilineTextAlignment(.center)
+      .padding(.horizontal, Space.m)
+      .padding(.vertical, Space.s)
+      .background(
+        RoundedRectangle(cornerRadius: Space.buttonRadius, style: .continuous)
+          .fill(Color.black.opacity(0.2))
+      )
   }
 
   // MARK: Fingers
@@ -212,33 +302,63 @@ struct DashboardView: View {
       VStack(alignment: .leading, spacing: Space.xs) {
         Text(entry.text)
           .font(Typo.title)
-        (Text(entry.date, style: .relative) + Text(" ago"))
-          .font(Typo.caption)
-          .foregroundColor(.secondary)
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+          Text(relativeTime(entry.date, now: context.date))
+            .font(Typo.caption)
+            .foregroundColor(.secondary)
+        }
       }
+      Spacer(minLength: 0)
     }
     .accessibilityElement(children: .combine)
+  }
+
+  private static let relativeFormatter: RelativeDateTimeFormatter = {
+    let formatter = RelativeDateTimeFormatter()
+    formatter.locale = Locale(identifier: "en_US")
+    formatter.unitsStyle = .short
+    return formatter
+  }()
+
+  private func relativeTime(_ date: Date, now: Date) -> String {
+    if now.timeIntervalSince(date) < 60 { return "Just now" }
+    return Self.relativeFormatter.localizedString(for: date, relativeTo: now)
   }
 
   // MARK: Actions
 
   private var actions: some View {
-    VStack(spacing: Space.m) {
-      Button {
-        calibration = .full
-      } label: {
-        Label("Calibrate", systemImage: "slider.horizontal.3")
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: Space.m) {
+        calibrateButton
+        reZeroButton
       }
-      .buttonStyle(PrimaryButtonStyle())
-      .disabled(model.linkState != .ready)
-
-      Button {
-        calibration = .reZero
-      } label: {
-        Label("Re-zero", systemImage: "arrow.counterclockwise")
+      VStack(spacing: Space.m) {
+        calibrateButton
+        reZeroButton
       }
-      .buttonStyle(SecondaryButtonStyle())
-      .disabled(model.linkState != .ready)
     }
+  }
+
+  private var calibrateButton: some View {
+    Button {
+      calibration = .full
+    } label: {
+      Label("Calibrate", systemImage: "slider.horizontal.3")
+        .lineLimit(1)
+    }
+    .buttonStyle(PrimaryButtonStyle())
+    .disabled(model.linkState != .ready)
+  }
+
+  private var reZeroButton: some View {
+    Button {
+      calibration = .reZero
+    } label: {
+      Label("Re-zero", systemImage: "arrow.counterclockwise")
+        .lineLimit(1)
+    }
+    .buttonStyle(SecondaryButtonStyle())
+    .disabled(model.linkState != .ready)
   }
 }

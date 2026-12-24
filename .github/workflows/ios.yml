@@ -51,8 +51,12 @@ jobs:
         run: xcrun simctl list devices available | grep -E "iPhone 17"
 
       - name: Unit tests (iPhone 17 simulator)
+        env:
+          # xcodebuild hands this to the test process as SCREENSHOT_DIR
+          TEST_RUNNER_SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
         run: |
           set -o pipefail
+          mkdir -p "$TEST_RUNNER_SCREENSHOT_DIR"
           xcodebuild test \
             -project ios/SensorGlove.xcodeproj \
             -scheme SensorGlove \
@@ -83,6 +87,14 @@ jobs:
           echo "UIBackgroundModes: $modes"
           echo "$modes" | grep -q bluetooth-central
           zip -qry SensorGlove.ipa Payload
+          unzip -l SensorGlove.ipa
+          for key in CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
+            value="$(plutil -extract "$key" raw -o - Payload/SensorGlove.app/Info.plist)"
+            echo "$key: $value"
+          done
+          for file in glove_message.wav glove_emergency.wav Assets.car; do
+            test -f "Payload/SensorGlove.app/$file" || { echo "missing from app: $file"; exit 1; }
+          done
 
       - name: Upload IPA
         if: ${{ !cancelled() }}
@@ -100,3 +112,25 @@ jobs:
           name: ios-test-log
           path: test.log
           retention-days: 14
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: warn
+          retention-days: 14
+
+      # The artifact host is not reachable from the build workspace, so the images also go into the log.
+      # Last step, to keep the base64 out of the way of the other output.
+      - name: Print screenshots
+        if: ${{ !cancelled() }}
+        run: |
+          shopt -s nullglob
+          for file in "$RUNNER_TEMP"/screenshots/*.jpg; do
+            name="$(basename "$file")"
+            echo "SHOT-BEGIN $name"
+            base64 < "$file" | fold -w 76
+            echo "SHOT-END $name"
+          done
