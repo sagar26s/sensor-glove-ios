@@ -10,6 +10,10 @@ final class ScreenshotTests: XCTestCase {
     private static let connectedState = "0113000135000c006a03ef02ed02efbe02000000"
     /// STATE vector: calibration GAP, 40 %.
     private static let calibratingState = "01010200002800000000ee020c03a5a505000000"
+    /// STATE vector: idle, not calibrated.
+    private static let uncalibratedState = "01000000000000000000ee020c03341200000000"
+    /// STATE vector: calibrated, both bent, gesture both, hold 60 %.
+    private static let bothState = "011b00033c0052038403ee020c03efbe02000000"
     private static let boot: UInt16 = 0xBEEF
 
     @MainActor func testRenderScreens() throws {
@@ -28,6 +32,14 @@ final class ScreenshotTests: XCTestCase {
 
         change(.disconnected, model, link)
         try render("live-disconnected", RootView(initialTab: .live).environmentObject(model), folder)
+
+        let extraStates = [("live-uncalibrated", Self.uncalibratedState), ("live-both", Self.bothState)]
+        for (name, hex) in extraStates {
+            let (extra, extraLink) = makeModel()
+            connect(extra, extraLink)
+            extra.linkDidReceiveState(data(hex))
+            try render(name, RootView(initialTab: .live).environmentObject(extra), folder)
+        }
 
         let (calibrating, calibrationLink) = makeModel()
         connect(calibrating, calibrationLink)

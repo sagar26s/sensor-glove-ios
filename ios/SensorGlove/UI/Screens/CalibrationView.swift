@@ -85,6 +85,13 @@ struct CalibrationView: View {
       Image(systemName: "checkmark")
         .font(.system(size: 44, weight: .bold))
         .foregroundColor(Palette.success)
+    } else if isRunning && (phase == .gap || phase == .fist) {
+      Text("\(Int((ringProgress * 100).rounded()))%")
+        .font(Typo.title.monospacedDigit())
+        .foregroundColor(Palette.brand)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
+        .frame(maxWidth: 90)
     } else {
       Image(systemName: "hand.raised.fill")
         .font(.system(size: 40))

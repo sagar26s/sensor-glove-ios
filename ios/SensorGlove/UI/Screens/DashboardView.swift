@@ -6,6 +6,7 @@ struct DashboardView: View {
   @EnvironmentObject var model: AppModel
   @Binding var calibration: CalibrationMode?
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @State private var notificationProblem: NotificationProblem?
 
   private enum NotificationProblem {
@@ -179,29 +180,43 @@ struct DashboardView: View {
     LinearGradient(colors: [start, end], startPoint: .topLeading, endPoint: .bottomTrailing)
   }
 
+  /// Ring beside the text; stacked only at accessibility text sizes, where
+  /// the column next to the ring would be too narrow.
   private var statusContent: some View {
-    VStack(spacing: Space.m) {
+    let layout = dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.m))
+      : AnyLayout(HStackLayout(spacing: Space.m))
+    return layout {
       holdRing
-      Text(statusTitle)
-        .font(Typo.display)
-        .foregroundColor(isReady ? Color.white : Color.primary)
-        .multilineTextAlignment(.center)
-      statusHint
+      VStack(alignment: .leading, spacing: Space.s) {
+        statusTitleText
+        statusHint
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .frame(maxWidth: .infinity)
+  }
+
+  /// A single word shrinks rather than breaking mid-word; phrases may wrap.
+  private var statusTitleText: some View {
+    Text(statusTitle)
+      .font(Typo.display)
+      .foregroundColor(isReady ? Color.white : Color.primary)
+      .lineLimit(statusTitle.contains(" ") ? 2 : 1)
+      .minimumScaleFactor(0.6)
+      .fixedSize(horizontal: false, vertical: true)
   }
 
   private var holdRing: some View {
     HoldRing(progress: holdProgress,
              tint: isReady ? Color.white : Palette.brand,
              marker: currentGesture == .both ? 0.375 : nil,
-             size: 160,
-             lineWidth: 14,
+             size: 104,
+             lineWidth: 11,
              trackColor: isReady ? Color.white.opacity(0.25) : Palette.track,
              tickColor: .white)
       .overlay(
         Image(systemName: gestureSymbol(currentGesture))
-          .font(.system(size: 56))
+          .font(.system(size: 38))
           .foregroundColor(isReady ? Color.white : Color.secondary)
       )
       .accessibilityElement(children: .ignore)
@@ -221,13 +236,14 @@ struct DashboardView: View {
         heroHint("Not calibrated — tap Calibrate")
       }
       if state.gesture == .both {
-        heroHint("Both fingers: release for Pain, keep holding for Emergency")
+        heroHint("Release: Pain. Keep holding: Emergency")
       }
     } else if !isReady {
       Text("Keep the glove powered and close to this phone.")
         .font(Font.subheadline)
         .foregroundColor(.secondary)
-        .multilineTextAlignment(.center)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 
@@ -235,7 +251,8 @@ struct DashboardView: View {
     Text(text)
       .font(Font.subheadline.weight(.semibold))
       .foregroundColor(.white)
-      .multilineTextAlignment(.center)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, Space.m)
       .padding(.vertical, Space.s)
       .background(
