@@ -12,12 +12,12 @@ Rules for every worker:
 
 | id | title | depends on | owned files/folders (disjoint) | status | rework |
 |---|---|---|---|---|---|
-| W1 | Firmware: split logic from transport + BLE GATT server | — | `firmware/glove_firmware/**` | round 1 reviewed: REWORK (REVIEW_LOG.md) | 1 |
-| W2 | Firmware host harness + C++ vector generator | W1 (code must exist to build/run; wave 2) | `firmware/test/**`, `protocol/gen_cpp_vectors.py` | round 1 reviewed: REWORK (REVIEW_LOG.md) | 1 |
-| W3 | iOS core: protocol, models, BLE manager, EventProcessor, stores, AppModel + tests | — | `ios/SensorGlove/Core/**`, `ios/SensorGloveTests/Core/**` | round 1 reviewed: REWORK (REVIEW_LOG.md) | 1 |
-| W4 | iOS UI: design system, screens, app entry | — (codes against INTERFACES §3.4) | `ios/SensorGlove/UI/**`, `ios/SensorGlove/App/SensorGloveApp.swift`, `ios/SensorGloveTests/UI/**` | round 1 reviewed: REWORK (REVIEW_LOG.md) | 1 |
-| W5 | iOS notifications, alarm sound, AppDelegate, sound generation | — (codes against INTERFACES §3.3/3.5) | `ios/SensorGlove/Notifications/**`, `ios/SensorGlove/App/AppDelegate.swift`, `ios/SensorGlove/Resources/Sounds/**`, `ios/SensorGloveTests/Notifications/**`, `tools/gen_sounds.py` | round 1 reviewed: REWORK (REVIEW_LOG.md) | 1 |
-| W6 | Build: XcodeGen project, CI workflows, assets/icon, docs | — | `ios/project.yml`, `ios/SensorGlove/Resources/Assets.xcassets/**`, `tools/gen_icon.py`, `.github/workflows/**`, `docs/INSTALL.md`, `docs/FIRMWARE.md`, `README.md`, `.gitignore` | round 1 reviewed: REWORK (REVIEW_LOG.md) | 1 |
+| W1 | Firmware: split logic from transport + BLE GATT server | — | `firmware/glove_firmware/**` | round 2 PASS | 1 |
+| W2 | Firmware host harness + C++ vector generator | W1 (code must exist to build/run; wave 2) | `firmware/test/**`, `protocol/gen_cpp_vectors.py` | round 2 PASS | 1 |
+| W3 | iOS core: protocol, models, BLE manager, EventProcessor, stores, AppModel + tests | — | `ios/SensorGlove/Core/**`, `ios/SensorGloveTests/Core/**` | round 2 REWORK (REVIEW_LOG.md) | 2 |
+| W4 | iOS UI: design system, screens, app entry | — (codes against INTERFACES §3.4) | `ios/SensorGlove/UI/**`, `ios/SensorGlove/App/SensorGloveApp.swift`, `ios/SensorGloveTests/UI/**` | round 2 REWORK (REVIEW_LOG.md) | 2 |
+| W5 | iOS notifications, alarm sound, AppDelegate, sound generation | — (codes against INTERFACES §3.3/3.5) | `ios/SensorGlove/Notifications/**`, `ios/SensorGlove/App/AppDelegate.swift`, `ios/SensorGlove/Resources/Sounds/**`, `ios/SensorGloveTests/Notifications/**`, `tools/gen_sounds.py` | round 2 REWORK (REVIEW_LOG.md) | 2 |
+| W6 | Build: XcodeGen project, CI workflows, assets/icon, docs | — | `ios/project.yml`, `ios/SensorGlove/Resources/Assets.xcassets/**`, `tools/gen_icon.py`, `.github/workflows/**`, `docs/INSTALL.md`, `docs/FIRMWARE.md`, `README.md`, `.gitignore` | round 2 PASS | 1 |
 
 ---
 
@@ -155,7 +155,7 @@ Acceptance criteria:
    - known limitations (PROJECT DoD 5) and troubleshooting (app not finding the glove → Bluetooth on, glove powered, Serial line shows advertising; do not force-quit the app).
 7. `docs/FIRMWARE.md`:
    - Arduino IDE 2.3.8 with esp32 core 4.0.0;
-   - Board **ESP32 Dev Module**, Partition Scheme **Huge APP (3MB No OTA/1MB SPIFFS)**, upload speed 921600 (drop to 115200 if it fails), Flash Mode DIO if upload/boot fails;
+   - (Superseded by D27: NodeMCU-32S, default settings.) Board **ESP32 Dev Module**, Partition Scheme **Huge APP (3MB No OTA/1MB SPIFFS)**, upload speed 921600 (drop to 115200 if it fails), Flash Mode DIO if upload/boot fails;
    - open `firmware/glove_firmware/glove_firmware.ino` (all tabs come along); upload;
    - Serial Monitor 115200: expect `# BLE: advertising as SensorGlove`;
    - recalibrate after the first flash; optional Wi-Fi fallback via `#define GLOVE_ENABLE_WIFI 1` in `glove_config.h`.

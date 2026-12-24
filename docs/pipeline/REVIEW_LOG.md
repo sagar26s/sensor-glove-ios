@@ -191,7 +191,7 @@ Notes for integration: protocol signatures are unchanged.
 Checked: project.yml against the CI result; both workflows (actionlint clean); assets (icon viewed: clean and legible); every documentation step; links as listed under "Rulings".
 Required changes:
 1. `docs/FIRMWARE.md` (D27):
-   - Step 3: board **NodeMCU-32S**, select the port, leave everything else at its default. Remove the settings table and the "Do not pick NodeMCU-32S" text (Upload Speed 921600 and DIO were already the defaults).
+   - Step 3: board **NodeMCU-32S**, select the port, leave everything else at its default. Remove the settings table and the "Do not pick NodeMCU-32S" text (corrected in round 2: 921600 is the default for ESP32 Dev Module; NodeMCU-32S defaults to 115200, which is slower but works).
    - Step 6: "The saved calibration is kept. Re-zero with the hand open each time the glove goes on: short press on BOOT, or Re-zero in the app. If the Serial Monitor says 'Not calibrated', hold BOOT for 1 s."
    - Wi-Fi section: this build needs **ESP32 Dev Module** with Partition Scheme **Huge APP (3MB No OTA/1MB SPIFFS)**.
    - Add one line: settings are in `glove_config.h`; the measured resistor values `R_FIXED` and the pins `PIN_ADC` (thumb GPIO 34, index GPIO 35) are at the top of `glove_core.cpp`.
@@ -213,3 +213,81 @@ In parallel: W1, W3, W4, W5, W6 (disjoint files, no signature changes). After W1
 - The IPA file itself: its download host is blocked here. CI confirmed the build, the `bluetooth-central` mode and the upload.
 - The UI as rendered: read as code only, until the screenshots exist.
 - The Swift snippets above: written by hand, not compiled.
+
+---
+
+# Round 2 (2026-12-24, commit 9a184a8)
+
+## CI results
+| Run | Result |
+|---|---|
+| Firmware 51489955281 | Success: host tests 13/13; Wi-Fi 0 on `nodemcu-32s` 1,145,781 bytes (87 % of 1,310,720); Wi-Fi 1 on huge_app 1,780,925 bytes (56 %) |
+| iOS 51489955373 | **Did not run.** GitHub never assigned a macOS runner: "The job was not acquired by Runner of type hosted even after multiple attempts", with a notice about macOS arm64 capacity. Zero steps ran. This is not a code error. |
+
+So the Swift code of 9a184a8 has not been compiled, its tests have not run, and **there are no screenshots**. The visual review is still open. The last green app build is 92feba1.
+
+To retry without a new commit (conductor): `gh api -X POST repos/sagar26s/sensor-glove-ios/actions/runs/51489955373/rerun-failed-jobs`. Start it now: it can show compile errors and screenshots while the small rework below is done. A later push cancels it.
+
+Local checks at 9a184a8: harness 13/13, Swift static check clean, sound and icon checks OK, actionlint clean.
+
+## Rulings
+1. **Stale clear STATE: approved, fix now** (D31). One extra condition; it prevents a silently stopped alarm.
+2. **Restored coverage: fix now, without new storage** (D31). The first STATE with the flag set fills a missing `alarmCovers` before replayed events arrive. Not covered: iOS ending the app in the middle of a replay. Deferred.
+3. **Lost ACK write on a live link: deferred.** The write is confirmed by the glove, a lost link is already handled by D21, a new emergency still alarms, and the caregiver has already responded. What remains is that the glove's LED keeps blinking.
+4. **`applicationState` at launch: add one line** (D32). A developer report on Apple's forums ([thread 790322](https://developer.apple.com/forums/thread/790322)) says it is `.background` in `didFinishLaunching` for every launch of a scene-based app. If so, live updates start off on each launch and depend on the later "active" signal, so that signal gets a second source.
+5. **Stop then restart with the same ids: no change.** A new emergency needs a new 4 s hold, so the removal has seconds to finish. Fresh ids would need a lookup of old ids before each removal, which adds more risk than it removes. Keep it on the phone checklist.
+6. **Sound after an interruption: fix now** (D33). An incoming call shown as a banner can leave the app active, and foreground emergency notifications carry no sound of their own. Three lines.
+7. **EVENT retry path: safe by reading.** `characteristicSendNotify` (core 4.0.0) takes short locks, submits once and returns; it does not wait. `bleLoop` tries once per 20 ms, so sampling and STATE continue. The FIFO is bounded and drops the oldest entry. A disconnect removes the subscriber, which empties the queue. Retrying ends when the link recovers or drops. It has still never run.
+8. **Upload speed: W6 is right**, the record above is corrected (D27 itself did not mention it). W6's INSTALL.md sentence for the 60 s setting is correct and better than mine.
+
+### W1 - round 2 - PASS
+Checked: diff against round 1 changes 1-3; CI compile for both boards; the BLE send path in the 4.0.0 sources.
+
+### W2 - round 2 - PASS
+Checked: diff; 13/13 locally and on CI.
+
+### W3 - round 2 - REWORK (small)
+Checked: round 1 changes 1-4 are all in the diff and follow the contract, by reading only. The extra `isAppActive != true` check in `start()` is fine.
+Required changes:
+1. `AppModel.swift`, `linkDidReceiveState`, flag-clear branch: replace the inner bootId `if` with `if endsAlarm(state) { clearEmergency() }` and add:
+   ```swift
+   /// A rebooted glove, or a STATE read taken before the alarm's event, must not stop the alarm.
+   private func endsAlarm(_ state: GloveState) -> Bool {
+       if let alarmBoot = emergencyEntry?.bootId, alarmBoot != state.bootId { return false }
+       if let covered = alarmCovers, covered.bootId == state.bootId,
+          state.lastEventSeq < covered.seq { return false }
+       return true
+   }
+   ```
+2. Same method, flag-set branch, after the `if !suppressStateEmergency && !emergencyActive { ... }` block:
+   ```swift
+   else if emergencyActive && alarmCovers == nil && emergencyEntry?.bootId == state.bootId {
+       // Restored alarm without a seq: replayed older ACKs must not stop it.
+       alarmCovers = (bootId: state.bootId, seq: state.lastEventSeq)
+   }
+   ```
+3. Tests: (a) EMERGENCY seq 5, then STATE(clear, lastSeq 4) keeps the alarm, and STATE(clear, lastSeq 5) ends it; (b) alarm raised by STATE(emergency, lastSeq 3), second model on the same defaults, `.ready`, STATE(emergency, lastSeq 3), replayed ACK seq 2: the alarm stays.
+
+### W4 - round 2 - REWORK (one line); appearance not judged yet
+Checked: round 1 changes 1-9 are all in the diff, by reading only. The added `init(initialTab:)`, badge icons and "Emergency repeat" section are fine.
+Required changes:
+1. `RootView.swift`, next to the tabs' `.onAppear`: `.onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in model.scenePhaseChanged(isActive: true) }`.
+Open: review of the 12 screenshots when the iOS job runs.
+
+### W5 - round 2 - REWORK (small)
+Checked: round 1 changes 1-5 are in the diff; the check tolerance was tested by W5 with altered files. Removing only the unused ids before re-adding is right.
+Required changes:
+1. `AlarmSoundPlayer.swift`, timer block: use `guard let self = self else { timer.invalidate(); return }`, vibrate, then:
+   ```swift
+   // A call can stop the sound while the app stays active; fails harmlessly during the call.
+   if let player = self.player, !player.isPlaying {
+       try? AVAudioSession.sharedInstance().setActive(true)
+       player.play()
+   }
+   ```
+
+### W6 - round 2 - PASS (new iOS steps not run yet)
+Checked: round 1 changes 1-4 are in the diff; actionlint clean; the firmware matrix ran on CI. The screenshot, print and IPA-content steps have not run.
+
+## Next
+W3, W4 and W5 in parallel (disjoint files), one push, then: iOS job green, screenshots reviewed, IPA contents read from the log. If macOS runners stay unavailable, keep retrying; the 92feba1 IPA works as a fallback build but lacks the emergency fixes.

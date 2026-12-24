@@ -1,16 +1,16 @@
 # STATUS — 2026-12-24
 
-**Phase:** Review round 1 is done (reviewer, Phase 4). CI on 92feba1 is green (Firmware 51435704642, iOS 51435704878). Verdicts and change lists: `REVIEW_LOG.md`.
-**Next:** rework. W1, W3, W4, W5 and W6 in parallel; W2 after W1. Then local checks, one push, and reviewer round 2.
+**Phase:** Review round 2 is done for 9a184a8. Firmware CI is green. The iOS job never got a macOS runner (GitHub capacity), so the Swift changes are not compiled and there are no screenshots yet.
+**Next:** retry the iOS run now; small rework for W3, W4 and W5 in parallel (REVIEW_LOG "Round 2"); one push; then screenshot review and final validation.
 
 | Task | Wave | Status | Rework |
 |---|---|---|---|
-| W1 Firmware refactor + BLE | 1 | rework (REVIEW_LOG round 1) | 1 |
-| W2 Firmware harness + vectors gen | 2 (after W1) | rework (REVIEW_LOG round 1) | 1 |
-| W3 iOS core + tests | 1 | rework (REVIEW_LOG round 1) | 1 |
-| W4 iOS UI | 1 | rework (REVIEW_LOG round 1) | 1 |
-| W5 Notifications + sounds + AppDelegate | 1 | rework (REVIEW_LOG round 1) | 1 |
-| W6 CI + XcodeGen + docs | 1 | rework (REVIEW_LOG round 1) | 1 |
+| W1 Firmware refactor + BLE | 1 | round 2 PASS | 1 |
+| W2 Firmware harness + vectors gen | 2 (after W1) | round 2 PASS | 1 |
+| W3 iOS core + tests | 1 | rework (REVIEW_LOG round 2) | 2 |
+| W4 iOS UI | 1 | rework (REVIEW_LOG round 2) | 2 |
+| W5 Notifications + sounds + AppDelegate | 1 | rework (REVIEW_LOG round 2) | 2 |
+| W6 CI + XcodeGen + docs | 1 | round 2 PASS | 1 |
 
 **Contract artifacts:**
 - `docs/pipeline/INTERFACES.md`, amended 2026-12-24 by the orchestrator. Changes:

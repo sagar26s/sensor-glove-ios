@@ -203,3 +203,22 @@ Each entry gives the decision, the reason, and the rejected alternatives. Facts 
 ### D30: One phone at a time (documented, not changed)
 - **Decision**: the glove accepts one BLE connection; INSTALL.md says so. The old web page allowed several viewers.
 - **Why**: several connections need changes to advertising, notification and command handling that cannot be tested before the deadline.
+
+## 2026-12-24 — Reviewer (Phase 4, round 2)
+
+### D31: A STATE older than the alarm cannot stop it, and a restored alarm learns its coverage from STATE
+- **Decision**: INTERFACES §3.4 rules 8 and 9.
+- **Why**: raised by W3. A STATE read can be 100 ms old and still show "no emergency"; in the background nothing would raise the alarm again. A restored alarm without a seq could be stopped by a replayed older acknowledge.
+- **Rejected**: storing `alarmCovers` (more state to keep in step for a narrower case).
+
+### D32: Second source for "app is active"
+- **Decision**: `RootView` also listens to `didBecomeActiveNotification`.
+- **Why**: a scene-based app is reported to see `.background` at every launch, so live updates start off and the Live tab depends on this signal.
+
+### D33: The alarm sound restarts itself after an interruption
+- **Decision**: the 2 s vibration tick restarts a stopped player.
+- **Why**: a call can stop the sound while the app stays active, and foreground emergency notifications are silent by design.
+- **Rejected**: an interruption-notification observer (more code; the "ended" notification is not guaranteed).
+
+### Not changed in round 2
+A lost ACK write on a live link (deferred) and notification ids per emergency (no fix needed): see REVIEW_LOG round 2, rulings 3 and 5.
