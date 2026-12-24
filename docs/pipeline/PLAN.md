@@ -21,7 +21,7 @@
 3. On failure: `gh api repos/sagar26s/sensor-glove-ios/actions/runs/<id>/jobs --jq '.jobs[] | {id,name,conclusion}'`, then `gh api repos/sagar26s/sensor-glove-ios/actions/jobs/<job_id>/logs > /tmp/<job>.log` and grep `error:` / `FAIL` / `** BUILD FAILED **` / `Testing failed`.
 4. Map each error to the owning task by file path (TASKS.md ownership), create a rework item (rework += 1) with the exact log excerpt. Errors in generated files or project settings → W6. Missing/mismatched API across tasks → check INTERFACES.md; the side that deviates fixes it.
 5. Batch all fixes, then push again. **Budget (updated 2026-12-24, repo is now public → standard runners are free): no hard run cap, but each iOS run costs ~10–15 min of wall time, so batch fixes; if 6 consecutive iOS runs fail, stop and report to the user.** `ios.yml` uses `concurrency: cancel-in-progress` and path filters; trigger manually with `gh api -X POST repos/sagar26s/sensor-glove-ios/actions/workflows/ios.yml/dispatches -f ref=main` if a path filter skipped a needed run.
-6. Artifacts: `gh api repos/sagar26s/sensor-glove-ios/actions/runs/<id>/artifacts` → `archive_download_url` → `gh api <url> > SensorGlove-ipa.zip`.
+6. Artifacts: `gh api repos/sagar26s/sensor-glove-ios/actions/runs/<id>/artifacts` → `archive_download_url` → `gh api <url> > SensorGlove-ipa.zip`. **From this workspace the download is refused** (the artifact storage host is not on the network allowlist, checked 2026-12-24): verify the IPA from the job log, and the user downloads it from GitHub.
 
 ## 3. Test plan
 ### 3.1 Local (this workspace) — run by workers, orchestrator, reviewer, validator
@@ -53,7 +53,7 @@
 4. Full calibration from the app: steps follow the glove LED; "Calibrated" shown; re-zero works.
 5. Index hold → "I need water" in log + notification; thumb → washroom; both 2 s release → pain.
 6. Lock the phone; repeat a message → lock-screen notification with the message sound.
-7. Both fingers 4 s → emergency: phone locked → emergency notification with the urgent sound, repeats every 30 s; unlocked → full-screen alarm with looping sound.
+7. Both fingers 4 s → emergency: phone locked → emergency notification with the urgent sound, repeats until acknowledged; unlocked → full-screen alarm with looping sound.
 8. Acknowledge from the notification action and (separately) from the alarm screen → glove LED stops blinking red; log shows "Emergency acknowledged".
 9. BOOT short press during emergency → app alarm clears on its own.
 10. Walk out of range ≥ 30 s → "Glove disconnected" notification; come back → reconnects automatically; a message sent while away appears as "received late".
@@ -66,12 +66,12 @@
 | Swift compile errors only visible on CI; each iOS run ~10–15 min wall time | High | Conservative Swift rules; exact shared signatures in INTERFACES (incl. isolation rules §3/§3.3); banned-API grep; batch fixes; repo is public (2026-12-24) so minutes are free, but wall time still matters. |
 | BLE 4.0 API details (adv data, callback signatures) wrong | Medium | API copied from core 4.0.0 headers/examples; documented fallback advertising calls; CI compile is the gate. |
 | BLE + Wi-Fi image too big / RAM | Medium | Wi-Fi off by default; huge_app partition; CI compiles both. |
-| User's ESP32 Dev Module upload differs from NodeMCU-32S defaults (flash mode) | Low | WROOM-32 supports QIO/DIO; FIRMWARE.md says: if upload fails, set Flash Mode = DIO. |
-| Background delivery: iOS does not relaunch a force-quit app | Medium | Documented ("don't swipe the app away"); disconnect alert notifies the caregiver. |
+| Board settings differ from the user's working setup | Low | Same board entry as before (NodeMCU-32S, D27). |
+| Background delivery: iOS does not relaunch a force-quit app | Medium | Documented ("don't swipe the app away"). A force-quit app cannot schedule a disconnect alert, so nothing warns the caregiver. |
 | Time Sensitive needs entitlement | Low | Requested in code, degrades to active; repeated emergency notifications + distinct sound. |
 | Silent switch mutes notification sounds | Medium | Documented; vibration still occurs; in-app alarm uses `.playback` when foreground. |
 | 7-day free signing expiry | Medium | INSTALL.md re-sign procedure; About screen reminder. |
-| Partition change wipes NVS calibration | Low | FIRMWARE.md: recalibrate after first flash. |
+| Flashing wipes NVS calibration | Low | Does not happen with default settings: the NVS partition address is the same in both schemes (D27). Only "Erase All Flash" clears it. |
 | macos-26 image Xcode default changes | Low | Pin `Xcode_26.6.app`; simulator chosen by name `iPhone 17` (OS = latest installed). |
 
 ## 5. Cannot be verified in this workspace

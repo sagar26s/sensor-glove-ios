@@ -19,7 +19,7 @@
 - The glove is the source of truth for calibration state, gesture state and whether an emergency is active. The app mirrors it and never runs its own gesture logic.
 - Messages are reliable across short disconnects via `bootId` + `seq` + REPLAY (ring of 20).
 - Background: the app keeps a BLE connection (`bluetooth-central` background mode). EVENT stays subscribed in the background, so iOS wakes the app for each message and the app posts a local notification. STATE (10 Hz) is unsubscribed in the background to save battery.
-- Emergency in the background: an immediate time-sensitive notification with `glove_emergency.wav`, then 19 pre-scheduled repeats (every 30 s by default). Because they are scheduled with the system, they keep firing even if iOS suspends the app, and they are cancelled on acknowledge or when the glove reports the emergency cleared.
+- Emergency in the background: an immediate time-sensitive notification with `glove_emergency.wav`, then scheduled repeats (every 30 s by default, every 60 s after about 19 minutes) until acknowledged (D24). Because they are scheduled with the system, they keep firing even if iOS suspends the app, and they are cancelled on acknowledge or when the glove reports the emergency cleared.
 
 ## 2. Repo layout (exact paths; owner in brackets)
 ```
@@ -67,7 +67,7 @@ Generated, gitignored: ios/SensorGlove.xcodeproj, ios/SensorGlove/Info.plist, bu
 |---|---|---|
 | arduino-esp32 core | **4.0.0** | Matches the user's local IDE; its new stack-agnostic `BLE.h` API is what we code against (the 3.x `BLEDevice` API is gone in 4.0). |
 | BLE stack | Bluedroid (selected by the core for classic ESP32) | No choice needed; API is stack-agnostic. |
-| FQBN (CI + user) | `esp32:esp32:esp32:PartitionScheme=huge_app` ("ESP32 Dev Module", "Huge APP (3MB No OTA/1MB SPIFFS)") | The NodeMCU-32S board entry has a fixed 1.25 MB app partition and no partition menu; every BLE example in core 4.0.0 is CI-built with huge_app. The same ESP-WROOM-32 module works with ESP32 Dev Module. CI also compiles `esp32:esp32:nodemcu-32s` as an informational job to report whether the BLE-only build fits. |
+| FQBN (CI + user) | `esp32:esp32:esp32:PartitionScheme=huge_app` ("ESP32 Dev Module", "Huge APP (3MB No OTA/1MB SPIFFS)") | The NodeMCU-32S board entry has a fixed 1.25 MB app partition and no partition menu; every BLE example in core 4.0.0 is CI-built with huge_app. The same ESP-WROOM-32 module works with ESP32 Dev Module. **Superseded by D27**: the BLE-only build fits NodeMCU-32S (87 %), so that is the user's and CI's board for Wi-Fi 0; the FQBN in this row is for Wi-Fi 1. |
 | arduino-cli | 1.6.1 via `arduino/setup-arduino-cli@v2` | Official action; node24. |
 | ESP32 package index | `https://espressif.github.io/arduino-esp32/package_esp32_index.json` | Reachable from GitHub runners (blocked only in this workspace). |
 | GitHub runners | `macos-26` (arm64, Xcode 26.6 default) and `ubuntu-24.04` | Current images; macos-26 includes iPhone 17 simulators (iOS 26.x). |
@@ -121,4 +121,4 @@ Text uses `.primary` / `.secondary`. AccentColor asset (W6) = brand.
 - **Calibration sheet**: three steps (1 Open hand, 2 Get ready — make a fist, 3 Hold the fist; re-zero shows only step 1), current step highlighted from `glove.calState`, progress ring from `calFraction`, big instruction text; Start sends the command; done when `calState == .idle` after having been non-idle → "Calibrated" with weak warnings if any; Close button.
 - **Messages**: `List` grouped by day (Today / Yesterday / date), row = icon + text + time (`HH:mm:ss`), emergency rows in `danger` bold, "received late" caption for replayed entries; empty state text.
 - **Settings**: Notifications (Message alerts toggle, Disconnect alert toggle, Emergency repeat 30 s / 60 s picker); Test (Test message notification, Test emergency alert — explain "lock the phone within 3 s"); Glove (status, firmware info, Calibrate, Re-zero, Forget glove); Data (Clear message log with confirmation); About (version; limitations: silent switch, 7-day re-signing, keep the app in memory).
-- **Emergency alarm** (fullScreenCover): `emergency` background, white `exclamationmark.triangle.fill` pulsing, "EMERGENCY", "The wearer needs help now", time since, huge white "Acknowledge" button (red text), note "Acknowledging also clears the alarm on the glove."
+- **Emergency alarm** (root overlay, D22): `emergency` background, white `exclamationmark.triangle.fill` pulsing, "EMERGENCY", "The wearer needs help now", time since, huge white "Acknowledge" button (red text), note "Acknowledging also clears the alarm on the glove."

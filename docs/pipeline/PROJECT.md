@@ -42,12 +42,12 @@ Out of scope: App Store/TestFlight, push notifications, Critical Alerts, multipl
   - Only the conductor and the final validator push. Workers never push or run git network commands.
   - CI results are read via `gh api repos/sagar26s/sensor-glove-ios/actions/...` (REST).
 - CI budget: the repo was made **public** on 2026-12-24, so standard GitHub-hosted runners (incl. macOS) are free. Each iOS run still takes ~10–15 min of wall time: push to CI only at checkpoints (PLAN.md) and batch fixes.
-- Firmware board setting for the user: **ESP32 Dev Module + Partition Scheme "Huge APP (3MB No OTA/1MB SPIFFS)"**. The NodeMCU-32S entry has a fixed 1.25 MB app slot.
+- Firmware board setting for the user: **NodeMCU-32S**, default settings (D27; the BLE-only image uses 87 % of its 1.25 MB app slot). Only the optional Wi-Fi build needs ESP32 Dev Module + Huge APP.
 
 ## Definition of done
 1. `firmware.yml` is green on CI:
    - `firmware/test/run_tests.sh` passes: gestures, calibration timing, BLE command handling at logic level (cal full, re-zero, ack, replay, invalid), and all protocol vectors;
-   - `arduino-cli compile` with esp32 core **4.0.0** for `esp32:esp32:esp32:PartitionScheme=huge_app` succeeds with Wi-Fi off and with Wi-Fi on.
+   - `arduino-cli compile` with esp32 core **4.0.0** succeeds for `esp32:esp32:nodemcu-32s` with Wi-Fi off and for `esp32:esp32:esp32:PartitionScheme=huge_app` with Wi-Fi on (D27).
 2. `ios.yml` is green on CI:
    - the project is generated with XcodeGen 2.49.1;
    - `SensorGloveTests` pass on the iPhone 17 simulator (protocol vectors, EventProcessor, AppModel routing, log store, notification content);

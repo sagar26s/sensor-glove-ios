@@ -154,3 +154,52 @@ Each entry gives the decision, the reason, and the rejected alternatives. Facts 
 ### D20: Shared `swift_static_check.sh`; W2 in wave 2; T6 tolerance ±40 ms
 - **Decision**: one grep script with the extended banned-API list replaces the inline grep. W2 runs after W1, because its acceptance needs W1's code to compile. The calibration-timing tolerance is widened to ±40 ms.
 - **Why**: one list instead of three drifting copies. W2 cannot build or run anything without W1's `.cpp` files. With a 20 ms sampling period and 5 ms harness ticks, the first transition may lag by up to ~25 ms, so ±25 would be flaky.
+
+## 2026-12-24 — Reviewer (Phase 4, round 1)
+
+### D21: A stored acknowledge is sent only after the first STATE proves it still targets the same emergency
+- **Decision**: amendment to INTERFACES §3.4 rule 5. The app no longer sends a pending ACK on `.ready`. On the first STATE after each `.ready` it sends the ACK only if the glove still reports the emergency flag with the same `bootId` and `lastEventSeq` has not moved past the acknowledge mark. Otherwise it drops the ACK and lets the STATE flag raise the alarm again. The same check re-sends an ACK that was sent just before a disconnect but did not reach the glove (flag still set on reconnect).
+- **Why**: raised by W3. With the old rule, an ACK typed while disconnected was written as soon as the link came back. If the wearer had raised a *new* emergency meanwhile, that ACK cleared it on the glove, and the replay then delivered EMERGENCY followed by EMERGENCY_ACK, so the phone never alarmed. Failing toward a second alarm (the caregiver taps Acknowledge again) is safe; failing toward a silent glove is not. A second gap closed by the same rule: an ACK sent while `.ready` whose write was lost in a disconnect left `suppressStateEmergency` set forever, silencing an emergency the glove still reported.
+- **Rejected**:
+  - a protocol change (`03 + u32 seq`, firmware clears only that emergency): the most precise fix, but it changes the planner-owned vectors, firmware, harness and both test suites the day before the deadline. Candidate for protocol v2;
+  - waiting for the full replay to finish before deciding: there is no end-of-replay marker in protocol v1;
+  - persisting `pendingAck` across app launches: a stale ACK from an earlier process is exactly the hazard being removed.
+
+### D22: The emergency alarm is a root overlay, not a `fullScreenCover`
+- **Decision**: `RootView` draws `EmergencyAlarmView` in a `ZStack` above the tabs. When an emergency starts, any sheet, alert or dialog is dismissed (INTERFACES §3.7). This replaces the earlier proposal of a 0.6 s delay before presenting the cover.
+- **Why**: a cover presented while another presentation is closing can be dropped. An overlay is not a presentation, so it is always there and shows as soon as the sheet has closed. It also removes the `sheetVisible` bookkeeping.
+- **Rejected**: the fixed delay (a guess at UIKit's animation time, untestable here).
+
+### D23: `gen_sounds.py --check` compares samples with ±1 LSB tolerance
+- **Decision**: CI keeps running `python3 tools/gen_sounds.py --check`. The check compares the WAV header/format/frame count exactly and samples within ±1 LSB, in addition to the existing limit checks.
+- **Why**: raised by W6. Byte-identity depends on the platform libm (`math.sin`/`exp`) and could break the iOS job on a runner image update for a non-functional reason. The committed files remain the generated ones.
+- **Rejected**: dropping the check to existence/format only (would not catch an un-regenerated edit to the generator); comparing on Linux only (the iOS job is the only CI job that touches the sounds).
+
+### D24: Emergency alerts repeat until acknowledged, and the alarm survives an app relaunch
+- **Decision**: a repeating 60 s notification is added to the one-shot series (INTERFACES §3.5), and the active emergency is saved in SettingsStore and restored at launch (§3.4 rule 9).
+- **Why**: PROJECT asks for alerts "repeated until acknowledged", but D10 stopped after 20 (about 10 minutes at 30 s). Apple requires 60 s or more for a repeating trigger (verified, UserNotifications docs). Unbounded repeats need the saved alarm: after iOS ends the app, the user must still find the alarm and its Acknowledge button on opening it.
+- **Rejected**: 60 one-shot notifications (still ends, and iOS keeps at most 64 pending).
+
+### D25: New, old and finished emergencies are told apart by `seq`
+- **Decision**: INTERFACES §3.4 rule 8.
+- **Why**: four cases were wrong. (1) A second emergency while the first was unacknowledged gave no new alert. (2) A replayed ACK of an older emergency stopped the alarm for a newer one; in the background nothing raised it again if that emergency was over 10 minutes old. (3) After a reconnect, an emergency already acknowledged on the glove set off a short false alarm. (4) A glove reboot during an emergency silently cancelled the phone alarm.
+
+### D26: Firmware logs an acknowledge when calibration ends an emergency, and retries a failed EVENT notification
+- **Decision**: `startCal()` calls `acknowledge()` if an emergency is active; `bleLoop()` keeps an event queued until its notification was accepted.
+- **Why**: with STATE unsubscribed in the background, the phone kept alarming after a BOOT long press. The broadcast `notify()` in core 4.0.0 hides send failures, so a congested link could lose an EMERGENCY. Protocol v1 is unchanged. The only visible difference from the old firmware is one extra "Emergency acknowledged" log line.
+
+### D27: The user flashes the NodeMCU-32S board entry (replaces the user-facing part of D2)
+- **Decision**: BLE-only firmware is built and documented for **NodeMCU-32S** with default settings. ESP32 Dev Module + Huge APP is needed only for the optional Wi-Fi build.
+- **Why**: CI measured the BLE-only image at 1,144,885 bytes, 87 % of 1,310,720. No board or partition change is needed. The NVS partition is at the same address in `default.csv` and `huge_app.csv` (verified, tag 4.0.0), so the saved calibration is kept either way and the "recalibrate after flashing" step goes. The Wi-Fi + BLE image is 1,780,001 bytes and does not fit.
+
+### D28: Link-loss and background-launch rules
+- **Decision**: INTERFACES §3.4 rules 6 and 11, and the restored-connection case in §3.3.
+- **Why**: switching Bluetooth off gave no warning; a background relaunch left the 10 Hz STATE stream on; after restoration the app relied on an unconfirmed callback for a characteristic that is already notifying.
+
+### D29: CI screenshots and a visual pass
+- **Decision**: a test renders the main screens in light and dark mode with mock data (INTERFACES §4.2). W4 applies the UI changes in REVIEW_LOG.
+- **Why**: the user asked for a modern, attractive UI, and nobody has seen it rendered. The dark-mode primary button (white on #818CF8, about 3:1) also fails the 4.5:1 contrast guideline.
+
+### D30: One phone at a time (documented, not changed)
+- **Decision**: the glove accepts one BLE connection; INSTALL.md says so. The old web page allowed several viewers.
+- **Why**: several connections need changes to advertising, notification and command handling that cannot be tested before the deadline.
