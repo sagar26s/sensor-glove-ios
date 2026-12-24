@@ -34,16 +34,21 @@ final class AlarmSoundPlayer {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    /// Vibrates now and then every 2 s. Call on the main thread (the timer needs its run loop).
+    /// Vibrates now and then every 2 s, restarting an interrupted sound on each tick. Call on the main thread (the timer needs its run loop).
     private func startVibrating() {
         if vibrationTimer != nil { return }
         AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         vibrationTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
-            guard self != nil else {
+            guard let self = self else {
                 timer.invalidate()
                 return
             }
             AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            // A call can stop the sound while the app stays active; fails harmlessly during the call.
+            if let player = self.player, !player.isPlaying {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                player.play()
+            }
         }
     }
 }

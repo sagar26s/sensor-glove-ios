@@ -155,12 +155,14 @@ import UIKit
                     receivedLate: false
                 )
                 raiseEmergency(entry, covers: (bootId: state.bootId, seq: state.lastEventSeq))
+            } else if emergencyActive && alarmCovers == nil && emergencyEntry?.bootId == state.bootId {
+                // Restored alarm without a seq: replayed older ACKs must not stop it.
+                alarmCovers = (bootId: state.bootId, seq: state.lastEventSeq)
             }
         } else {
             suppressStateEmergency = false
             if emergencyActive {
-                // A rebooted glove reports "clear" without anyone having answered.
-                if emergencyEntry?.bootId == nil || emergencyEntry?.bootId == state.bootId {
+                if endsAlarm(state) {
                     clearEmergency()
                 }
             } else if isFirst {
@@ -308,6 +310,14 @@ import UIKit
     private func endedBeforeSync(_ event: GloveEvent) -> Bool {
         guard event.replay, let state = lastSeenState, state.bootId == event.bootId else { return false }
         return !state.emergencyActive && state.lastEventSeq >= event.seq
+    }
+
+    /// A rebooted glove, or a STATE read taken before the alarm's event, must not stop the alarm.
+    private func endsAlarm(_ state: GloveState) -> Bool {
+        if let alarmBoot = emergencyEntry?.bootId, alarmBoot != state.bootId { return false }
+        if let covered = alarmCovers, covered.bootId == state.bootId,
+           state.lastEventSeq < covered.seq { return false }
+        return true
     }
 
     private func setEmergencyEntry(_ entry: LogEntry?) {

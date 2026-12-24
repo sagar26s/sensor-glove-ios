@@ -317,6 +317,31 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(third.emergencyEntry)
     }
 
+    @MainActor func testStaleClearStateDoesNotStopAlarm() {
+        let (model, link, _) = makeModel()
+        change(.ready, model, link)
+        model.linkDidReceiveEvent(Payload.event(code: 4, seq: 5))
+        model.linkDidReceiveState(Payload.state(lastSeq: 4))
+        XCTAssertTrue(model.emergencyActive)
+        model.linkDidReceiveState(Payload.state(lastSeq: 5))
+        XCTAssertFalse(model.emergencyActive)
+    }
+
+    @MainActor func testRestoredStateRaisedAlarmIgnoresOlderReplayedAck() {
+        let defaults = tempDefaults()
+        let (first, firstLink, _) = makeModel(defaults: defaults)
+        change(.ready, first, firstLink)
+        first.linkDidReceiveState(Payload.state(emergency: true, lastSeq: 3))
+
+        let (second, secondLink, _) = makeModel(defaults: defaults)
+        XCTAssertTrue(second.emergencyActive)
+        change(.ready, second, secondLink)
+        second.linkDidReceiveState(Payload.state(emergency: true, lastSeq: 3))
+        second.linkDidReceiveEvent(Payload.event(code: 5, seq: 2, replay: true, ageMs: 1_000))
+        XCTAssertTrue(second.emergencyActive)
+        XCTAssertEqual(second.log.entries.first?.kind, .acknowledged)
+    }
+
     @MainActor func testBluetoothOffSchedulesDisconnectAlertButForgetDoesNot() {
         let (model, link, notifier) = makeModel()
         change(.ready, model, link)

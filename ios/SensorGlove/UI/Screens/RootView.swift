@@ -31,6 +31,10 @@ struct RootView: View {
         .onAppear {
           model.scenePhaseChanged(isActive: UIApplication.shared.applicationState == .active)
         }
+        // Second source for "active": the first scene phase can report background.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+          model.scenePhaseChanged(isActive: true)
+        }
         .accessibilityHidden(model.emergencyActive)
       if model.emergencyActive {
         EmergencyAlarmView()
