@@ -24,13 +24,14 @@ The artifact is deleted after 14 days. If it is gone, open the workflow page and
 
 ## 4. Set up the iPhone
 
-1. **Developer Mode**: Settings > Privacy & Security > **Developer Mode** > on. Tap **Restart**; after the restart tap **Enable** and enter your passcode ([Apple](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)).
-2. **Trust your developer profile**: Settings > General > **VPN & Device Management**, tap the Apple ID email you used, then trust it ([Sideloadly FAQ](https://sideloadly.io/faq)). Stay online for this; on iOS 18 and later the button can be **Allow & Restart** ([Apple](https://support.apple.com/en-us/118254)).
+1. **Trust your developer profile**: Settings > General > **VPN & Device Management**, tap the Apple ID email you used, then trust it ([Sideloadly FAQ](https://sideloadly.io/faq)). Stay online for this; on iOS 18 and later the button can be **Allow & Restart** ([Apple](https://support.apple.com/en-us/118254)).
+2. **Developer Mode**: Settings > Privacy & Security > scroll down to **Developer Mode** > on ([Sideloadly FAQ](https://sideloadly.io/faq)). Tap **Restart**; after the restart tap **Enable** and enter your passcode ([Apple](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)).
 3. Open **SensorGlove** and allow **Bluetooth** and **Notifications**.
 4. Settings > Notifications > **SensorGlove**: **Allow Notifications** on, sounds on, and **Time Sensitive Notifications** on if that switch is shown ([Apple](https://support.apple.com/guide/iphone/change-notification-settings-iph7c3d96bab/ios)).
 5. If you use a Focus (Do Not Disturb, Sleep, ...): Settings > Focus > choose it > **Apps**, and allow SensorGlove ([Apple](https://support.apple.com/guide/iphone/allow-or-silence-notifications-for-a-focus-iph21d43af5b/ios)).
 6. Turn Silent mode off and the volume up. In Silent mode the iPhone does not play alert sounds ([Apple](https://support.apple.com/guide/iphone/silence-iphone-iph81c7fd7d1/ios)).
-7. Power the glove. When the app shows **Connected**, calibrate, then use Settings > **Test emergency alert** and lock the phone within 3 seconds to hear it.
+7. Power the glove. When the app shows **Connected**, open the app's **Settings** tab and tap **Re-zero** with the hand open. Flashing keeps the calibration, so tap **Calibrate** instead only if the app says Not calibrated; then open the hand as soon as the tick appears (a fist kept closed sends a message).
+8. In the same tab, tap **Test emergency alert** and lock the phone within 3 seconds to hear it.
 
 You do not pair the glove in the iPhone's Bluetooth settings; the app connects by itself.
 

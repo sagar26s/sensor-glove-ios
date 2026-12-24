@@ -123,6 +123,33 @@ final class NotificationContentTests: XCTestCase {
         XCTAssertEqual(interval(request), 3)
     }
 
+    func testEmergencyIsNotSoundedTwiceWhileTheAlarmPlays() {
+        for identifier in NotificationContentFactory.emergencyIds {
+            let options = NotificationContentFactory.presentationOptions(identifier: identifier,
+                                                                         alarmPlaying: true)
+            XCTAssertEqual(options, [.banner, .list])
+        }
+    }
+
+    func testEmergencySoundsWhenTheAlarmIsNotPlaying() {
+        for identifier in NotificationContentFactory.emergencyIds {
+            let options = NotificationContentFactory.presentationOptions(identifier: identifier,
+                                                                         alarmPlaying: false)
+            XCTAssertEqual(options, [.banner, .list, .sound])
+        }
+    }
+
+    func testOtherNotificationsAlwaysSound() {
+        let identifiers = ["glove.test.emg", "glove.test.msg", "glove.msg.1", "glove.disconnect"]
+        for identifier in identifiers {
+            for alarmPlaying in [true, false] {
+                let options = NotificationContentFactory.presentationOptions(identifier: identifier,
+                                                                             alarmPlaying: alarmPlaying)
+                XCTAssertEqual(options, [.banner, .list, .sound])
+            }
+        }
+    }
+
     func testSoundFilesAreInTheAppBundle() {
         XCTAssertEqual(NotificationContentFactory.messageSoundFile, "glove_message.wav")
         XCTAssertEqual(NotificationContentFactory.emergencySoundFile, "glove_emergency.wav")

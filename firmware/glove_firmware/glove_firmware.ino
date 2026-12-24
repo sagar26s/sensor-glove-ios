@@ -40,7 +40,6 @@ void setup() {
 
   delay(300);
   Serial.println();
-  Serial.println("# BLE: advertising as " BLE_DEVICE_NAME);
 #if GLOVE_ENABLE_WIFI
   Serial.printf("# Gesture glove ready. Wi-Fi: %s  password: %s  page: http://", AP_SSID, AP_PASS);
   Serial.println(WiFi.softAPIP());

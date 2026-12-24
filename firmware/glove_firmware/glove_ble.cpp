@@ -43,7 +43,13 @@ static void onGloveEvent(const LogItem& item, bool replay) {
   uint8_t buf[EVENT_LEN];
   encodeOut(e, buf);
   eventChr.setValue(buf, EVENT_LEN);
-  if (!replay && eventChr.getSubscribedCount() == 0) return;   // the app asks for a replay later
+  if (!replay && eventChr.getSubscribedCount() == 0) {
+    // Not queued: the app asks for a replay later. Make the next bleLoop() refresh the
+    // readable STATE, so a phone that is just subscribing does not read an old one.
+    // (Not here: sendMessage() sets emergencyActive only after this call.)
+    lastState = millis() - 100;
+    return;
+  }
   if (fifoCount == FIFO_N) {
     fifoHead = (fifoHead + 1) % FIFO_N;
     fifoCount--;
@@ -96,7 +102,8 @@ void bleBegin() {
   scanData.setName(BLE_DEVICE_NAME);
   adv.setAdvertisementData(advData);
   adv.setScanResponseData(scanData);
-  if (!adv.start()) Serial.println("# BLE: advertising failed to start");
+  if (adv.start()) Serial.println("# BLE: advertising as " BLE_DEVICE_NAME);
+  else Serial.println("# BLE: advertising failed to start");
 }
 
 void bleLoop() {

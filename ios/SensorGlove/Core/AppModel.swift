@@ -143,21 +143,17 @@ import UIKit
         }
 
         if state.emergencyActive {
-            if !suppressStateEmergency && !emergencyActive {
-                let entry = LogEntry(
-                    id: UUID(),
-                    date: Date(),
-                    kind: .emergency,
-                    code: EventKind.emergency.rawValue,
-                    text: EventKind.emergency.text,
-                    bootId: state.bootId,
-                    seq: nil,
-                    receivedLate: false
-                )
-                raiseEmergency(entry, covers: (bootId: state.bootId, seq: state.lastEventSeq))
-            } else if emergencyActive && alarmCovers == nil && emergencyEntry?.bootId == state.bootId {
-                // Restored alarm without a seq: replayed older ACKs must not stop it.
-                alarmCovers = (bootId: state.bootId, seq: state.lastEventSeq)
+            if !emergencyActive {
+                if !suppressStateEmergency {
+                    raiseEmergency(from: state)
+                }
+            } else if isFirst, let alarmBoot = emergencyEntry?.bootId, alarmBoot != state.bootId {
+                // The glove rebooted and has a new emergency: alert for it.
+                raiseEmergency(from: state)
+            } else if isFirst || alarmCovers == nil, emergencyEntry?.bootId == state.bootId {
+                // The running alarm now stands for everything the glove has logged so far,
+                // so that a replayed older ACK cannot stop it.
+                cover(through: state)
             }
         } else {
             suppressStateEmergency = false
@@ -310,6 +306,30 @@ import UIKit
     private func endedBeforeSync(_ event: GloveEvent) -> Bool {
         guard event.replay, let state = lastSeenState, state.bootId == event.bootId else { return false }
         return !state.emergencyActive && state.lastEventSeq >= event.seq
+    }
+
+    /// Raises the alarm from the STATE flag alone, with a synthesized entry that is not logged.
+    private func raiseEmergency(from state: GloveState) {
+        let entry = LogEntry(
+            id: UUID(),
+            date: Date(),
+            kind: .emergency,
+            code: EventKind.emergency.rawValue,
+            text: EventKind.emergency.text,
+            bootId: state.bootId,
+            seq: nil,
+            receivedLate: false
+        )
+        raiseEmergency(entry, covers: (bootId: state.bootId, seq: state.lastEventSeq))
+    }
+
+    /// Moves the alarm's coverage up to the STATE's newest event, never down (the read may be stale).
+    private func cover(through state: GloveState) {
+        var seq = state.lastEventSeq
+        if let covered = alarmCovers, covered.bootId == state.bootId {
+            seq = max(seq, covered.seq)
+        }
+        alarmCovers = (bootId: state.bootId, seq: seq)
     }
 
     /// A rebooted glove, or a STATE read taken before the alarm's event, must not stop the alarm.

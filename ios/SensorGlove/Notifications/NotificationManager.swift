@@ -100,11 +100,12 @@ final class NotificationManager: NSObject, GloveNotifying, UNUserNotificationCen
     func userNotificationCenter(_ center: UNUserNotificationCenter,
                                 willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-        // The in-app loop is the sound for a real emergency.
-        if notification.request.identifier.hasPrefix(NotificationContentFactory.emergencyIdPrefix) {
-            completionHandler([.banner, .list])
-        } else {
-            completionHandler([.banner, .list, .sound])
+        let identifier = notification.request.identifier
+        // The alarm player belongs to the main thread. Hopping there also means a start()
+        // made together with this notification has finished before the player is asked.
+        Task { @MainActor in
+            completionHandler(NotificationContentFactory.presentationOptions(identifier: identifier,
+                                                                            alarmPlaying: self.alarm.isPlaying))
         }
     }
 

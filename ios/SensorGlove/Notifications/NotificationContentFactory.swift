@@ -85,6 +85,18 @@ enum NotificationContentFactory {
                                      trigger: trigger)
     }
 
+    /// How to show a notification that arrives while the app is in the foreground.
+    /// A real emergency is shown without its sound only while the in-app loop is playing.
+    /// The app can be in the foreground but inactive (Control Centre, app switcher,
+    /// system dialog), where the loop is stopped and the notification must sound.
+    static func presentationOptions(identifier: String,
+                                    alarmPlaying: Bool) -> UNNotificationPresentationOptions {
+        if alarmPlaying && identifier.hasPrefix(emergencyIdPrefix) {
+            return [.banner, .list]
+        }
+        return [.banner, .list, .sound]
+    }
+
     private static func messageContent(body: String) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = "Glove message"

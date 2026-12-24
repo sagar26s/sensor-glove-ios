@@ -32,12 +32,14 @@ static std::normal_distribution<double> nz(0, 3.0);
 static double bT = 0, bI = 0, drift = 0;            // thumb / index bend 0..1
 static const double BASE[3] = {7500, 7800, 7600};
 static const double GF[2] = {0.06, -0.04};
+static bool noContact[2] = {false, false};         // loose thumb / index wire
 
 static void setMv() {
   double b[2] = {bT, bI};
   for (int i = 0; i < 3; i++) {
     double R = BASE[i] * (1 + drift) * (i < 2 ? 1 + GF[i] * b[i] : 1);
     g_mv[PIN_ADC[i]] = (int)lround(3300 * 8200 / (R + 8200) + nz(rng));
+    if (i < 2 && noContact[i]) g_mv[PIN_ADC[i]] = 0;   // open circuit reads 0 mV
   }
   g_mv[36] = (int)(rng() % 3300);                    // VP floating (not wired)
 }
@@ -401,6 +403,31 @@ static std::string web_data_json() {
   return "";
 }
 
+// a re-zero while one finger has no signal must keep that finger usable
+static std::string rezeroWithoutSignal(int f) {
+  boot();
+  TRY(calibrate());
+  const float before = r0[f];
+  CHECK(before > 0, "no baseline after calibration");
+  noContact[f] = true;
+  pose(0, 0, 1000);
+  CHECK(isnan(rNow[f]) && !isnan(rNow[1 - f]), "contact loss not simulated");
+  CHECK(command({0x02}), "CAL_ZERO refused");
+  run(4000);
+  CHECK(calState == CAL_IDLE, "re-zero did not finish");
+  noContact[f] = false;
+  pose(0, 0, 1000);
+  CHECK(events.empty(), "events before the gesture");
+  pose(1, 1, 4500);
+  TRY(checkEvents({4}, "both 4.5s after contact returned"));
+  CHECK(emergencyActive, "no emergency");
+  CHECK(r0[f] == before, "baseline changed from " + std::to_string(before) + " to " + std::to_string(r0[f]));
+  return "";
+}
+
+static std::string rezero_no_signal_thumb() { return rezeroWithoutSignal(0); }
+static std::string rezero_no_signal_index() { return rezeroWithoutSignal(1); }
+
 // ===================== runner =====================
 int main() {
   struct Test { const char* name; std::string (*fn)(); };
@@ -418,6 +445,8 @@ int main() {
     {"T11 event_texts", event_texts},
     {"T12 ack_and_recal_behaviour", ack_and_recal_behaviour},
     {"T13 boot_button", boot_button},
+    {"T14 rezero_no_signal_thumb", rezero_no_signal_thumb},
+    {"T14 rezero_no_signal_index", rezero_no_signal_index},
   };
   int passed = 0, failed = 0;
   for (const Test& t : tests) {

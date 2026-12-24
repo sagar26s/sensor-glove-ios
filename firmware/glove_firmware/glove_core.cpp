@@ -101,7 +101,8 @@ void finishPhase() {
     for (int i = 0; i < NCH; i++) {
       if (i == REF && !USE_REFERENCE) { r0[i] = 0; continue; }
       if (calCnt[i] > 0) r0[i] = calSum[i] / calCnt[i];
-      else { r0[i] = 0; Serial.printf("# No signal on %s during calibration - check its wires\n", CH_NAME[i]); }
+      else { if (calGuided || i >= NF) r0[i] = 0;   // re-zero keeps a finger's previous baseline
+             Serial.printf("# No signal on %s during calibration - check its wires\n", CH_NAME[i]); }
     }
     calOpenDone = true;
     Serial.printf("# Open-hand baseline (kOhm): thumb %.2f  index %.2f  ref %.2f\n",

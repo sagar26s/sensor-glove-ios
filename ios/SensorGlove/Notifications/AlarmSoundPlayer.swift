@@ -8,6 +8,8 @@ final class AlarmSoundPlayer {
     private var player: AVAudioPlayer?
     private var vibrationTimer: Timer?
 
+    /// True only while sound is coming out: false when stopped, interrupted or failed to start.
+    /// Like `start()` and `stop()`, read it on the main thread.
     var isPlaying: Bool {
         player?.isPlaying ?? false
     }

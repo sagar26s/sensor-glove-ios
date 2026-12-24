@@ -342,6 +342,50 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(second.log.entries.first?.kind, .acknowledged)
     }
 
+    /// TEST_REPORT S1: emergency 1, link lost, ACK 2 at the glove, emergency 3, late reconnect.
+    @MainActor func testOldReplayedAckKeepsLiveEmergencyAfterLongDisconnect() {
+        let (model, link, notifier) = makeModel()
+        change(.ready, model, link)
+        model.linkDidReceiveEvent(Payload.event(code: 4, seq: 1))
+        change(.disconnected, model, link)
+        change(.ready, model, link)
+        model.linkDidReceiveState(Payload.state(emergency: true, lastSeq: 3))
+        model.linkDidReceiveEvent(Payload.event(code: 5, seq: 2, replay: true, ageMs: 800_000))
+        model.linkDidReceiveEvent(Payload.event(code: 4, seq: 3, replay: true, ageMs: 700_000))
+        XCTAssertTrue(model.emergencyActive)
+        XCTAssertEqual(notifier.stopCount, 0)
+        XCTAssertEqual(notifier.emergencies.count, 1)
+    }
+
+    /// The same order, but iOS ended the app during the disconnect (rule 9).
+    @MainActor func testOldReplayedAckKeepsRestoredAlarm() {
+        let defaults = tempDefaults()
+        let (first, firstLink, _) = makeModel(defaults: defaults)
+        change(.ready, first, firstLink)
+        first.linkDidReceiveEvent(Payload.event(code: 4, seq: 1))
+
+        let (second, secondLink, notifier) = makeModel(defaults: defaults)
+        change(.ready, second, secondLink)
+        second.linkDidReceiveState(Payload.state(emergency: true, lastSeq: 3))
+        second.linkDidReceiveEvent(Payload.event(code: 5, seq: 2, replay: true, ageMs: 800_000))
+        second.linkDidReceiveEvent(Payload.event(code: 4, seq: 3, replay: true, ageMs: 700_000))
+        XCTAssertTrue(second.emergencyActive)
+        XCTAssertEqual(notifier.stopCount, 0)
+    }
+
+    @MainActor func testEmergencyOnRebootedGloveRaisesNewAlarm() {
+        let (model, link, notifier) = makeModel()
+        change(.ready, model, link)
+        model.linkDidReceiveEvent(Payload.event(code: 4, seq: 1))
+        change(.disconnected, model, link)
+        change(.ready, model, link)
+        model.linkDidReceiveState(Payload.state(emergency: true, bootId: 8, lastSeq: 3))
+        XCTAssertEqual(notifier.emergencies.count, 2)
+        XCTAssertEqual(model.emergencyEntry?.bootId, 8)
+        model.linkDidReceiveEvent(Payload.event(code: 5, seq: 2, bootId: 8, replay: true, ageMs: 800_000))
+        XCTAssertTrue(model.emergencyActive)
+    }
+
     @MainActor func testBluetoothOffSchedulesDisconnectAlertButForgetDoesNot() {
         let (model, link, notifier) = makeModel()
         change(.ready, model, link)
