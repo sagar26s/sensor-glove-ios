@@ -14,9 +14,9 @@ Rules for every worker:
 |---|---|---|---|---|---|
 | W1 | Firmware: split logic from transport + BLE GATT server | — | `firmware/glove_firmware/**` | round 2 PASS | 1 |
 | W2 | Firmware host harness + C++ vector generator | W1 (code must exist to build/run; wave 2) | `firmware/test/**`, `protocol/gen_cpp_vectors.py` | round 2 PASS | 1 |
-| W3 | iOS core: protocol, models, BLE manager, EventProcessor, stores, AppModel + tests | — | `ios/SensorGlove/Core/**`, `ios/SensorGloveTests/Core/**` | round 2 REWORK (REVIEW_LOG.md) | 2 |
-| W4 | iOS UI: design system, screens, app entry | — (codes against INTERFACES §3.4) | `ios/SensorGlove/UI/**`, `ios/SensorGlove/App/SensorGloveApp.swift`, `ios/SensorGloveTests/UI/**` | round 2 REWORK (REVIEW_LOG.md) | 2 |
-| W5 | iOS notifications, alarm sound, AppDelegate, sound generation | — (codes against INTERFACES §3.3/3.5) | `ios/SensorGlove/Notifications/**`, `ios/SensorGlove/App/AppDelegate.swift`, `ios/SensorGlove/Resources/Sounds/**`, `ios/SensorGloveTests/Notifications/**`, `tools/gen_sounds.py` | round 2 REWORK (REVIEW_LOG.md) | 2 |
+| W3 | iOS core: protocol, models, BLE manager, EventProcessor, stores, AppModel + tests | — | `ios/SensorGlove/Core/**`, `ios/SensorGloveTests/Core/**` | round 3 PASS | 2 |
+| W4 | iOS UI: design system, screens, app entry | — (codes against INTERFACES §3.4) | `ios/SensorGlove/UI/**`, `ios/SensorGlove/App/SensorGloveApp.swift`, `ios/SensorGloveTests/UI/**` | round 3 REWORK (REVIEW_LOG.md) | 3 |
+| W5 | iOS notifications, alarm sound, AppDelegate, sound generation | — (codes against INTERFACES §3.3/3.5) | `ios/SensorGlove/Notifications/**`, `ios/SensorGlove/App/AppDelegate.swift`, `ios/SensorGlove/Resources/Sounds/**`, `ios/SensorGloveTests/Notifications/**`, `tools/gen_sounds.py` | round 3 PASS | 2 |
 | W6 | Build: XcodeGen project, CI workflows, assets/icon, docs | — | `ios/project.yml`, `ios/SensorGlove/Resources/Assets.xcassets/**`, `tools/gen_icon.py`, `.github/workflows/**`, `docs/INSTALL.md`, `docs/FIRMWARE.md`, `README.md`, `.gitignore` | round 2 PASS | 1 |
 
 ---

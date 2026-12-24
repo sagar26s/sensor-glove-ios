@@ -291,3 +291,59 @@ Checked: round 1 changes 1-4 are in the diff; actionlint clean; the firmware mat
 
 ## Next
 W3, W4 and W5 in parallel (disjoint files), one push, then: iOS job green, screenshots reviewed, IPA contents read from the log. If macOS runners stay unavailable, keep retrying; the 92feba1 IPA works as a fallback build but lacks the emergency fixes.
+
+---
+
+# Round 3 (2026-12-24, commit 98726fe)
+
+## CI: iOS run 51493536303 passed
+- 59 tests, 0 failures. Release build and packaging succeeded. No Swift compiler warnings (only two "no AppIntents framework" notes from a build tool, harmless).
+- IPA, from the log: version 1.0.0, build 3, minimum iOS 16.0, background mode `bluetooth-central`; contains the app binary, both `.wav` files, `Assets.car`, the icons and `Info.plist`. The IPA itself was not opened (download host blocked here).
+
+## Screenshots (all 12 opened)
+| Screen | Seen, light and dark | Defects |
+|---|---|---|
+| live-connected | "Connected" pill, indigo-violet hero with ring at about half and "Water", last message, two finger bars | **Calibrate and Re-zero lie behind the floating tab bar.** They can be reached only by scrolling, and look like an overlap bug |
+| live-disconnected | "Reconnecting…", plain card "Waiting for glove", dimmed finger bars | The "Last known values" note is behind the tab bar; same cause |
+| messages | Grouped by day, tinted round icons, red emergency row, "received late" | None |
+| settings | Clear sections, toggles, repeat picker with explanation, test buttons | None. Rows showing through the glass tab bar are normal iOS 26 scrolling |
+| calibration | Ring at 40 %, "Make a fist", three steps with progress | The ring shows an **open hand** while the text says to make a fist |
+| alarm | Red screen, large triangle, "EMERGENCY", elapsed time, large white Acknowledge button | None. Same in both modes by design |
+
+Overall: modern, consistent and readable in both modes; nothing is cut off apart from the Live screen. The missing status bar (clock, battery) is a test-render artefact. Not shown by these images: the red "both fingers" hero, the uncalibrated hint, the notification banners, large text sizes and small phones.
+
+### W3 - round 3 - PASS
+Checked: changes 1-3 match the diff; both new tests assert the right behaviour and pass on CI.
+
+### W4 - round 3 - REWORK (layout only)
+Checked: the round 2 change is in the diff and compiles; screenshots above.
+Required changes:
+1. `DashboardView.swift`: make the hero horizontal, so the whole Live page, buttons included, fits above the tab bar. It saves about 108 pt; the buttons need about 65.
+   ```swift
+   private var statusContent: some View {
+     HStack(spacing: Space.l) {
+       holdRing                                   // size 104, lineWidth 11, icon 38 pt
+       VStack(alignment: .leading, spacing: Space.s) {
+         Text(statusTitle)
+           .font(Typo.display)
+           .foregroundColor(isReady ? Color.white : Color.primary)
+           .lineLimit(2)
+           .minimumScaleFactor(0.7)
+         statusHint
+       }
+       Spacer(minLength: 0)
+     }
+   }
+   ```
+   Change the hints' `multilineTextAlignment` to `.leading`. Shorten the "both" hint to "Release: Pain. Keep holding: Emergency" (the title already says "Both fingers").
+2. `CalibrationView.swift`, `ringCenter`: while running in `.gap` or `.fist`, show the percentage (`Text("\(Int((ringProgress * 100).rounded()))%")`, `Typo.title.monospacedDigit()`, brand colour) instead of the open hand. Keep the hand for idle and `.open`.
+3. `ScreenshotTests.swift`: add two screens, each with a new connected model: `live-uncalibrated` with STATE `01000000000000000000ee020c03341200000000`, and `live-both` with STATE `011b00033c0052038403ee020c03efbe02000000` (calibrated, both bent, hold 60 %).
+
+### W5 - round 3 - PASS
+Checked: the diff matches the round 2 change; `stop()` clears the timer and the player, so the sound cannot restart after Acknowledge. No automated test covers the sound; phone checklist.
+
+### W6 - round 3 - PASS
+Checked: screenshot, print and IPA-content steps all ran and gave the expected output.
+
+## Status
+Function and safety are ready for final validation: firmware (9a184a8, unchanged since) and the app logic in 98726fe. The W4 change is visual only. After it: one push, check the 16 screenshots (Live screens first), then final validation. If time runs out, 98726fe can be delivered as it is; the buttons work after a short scroll.

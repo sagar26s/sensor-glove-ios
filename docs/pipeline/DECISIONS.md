@@ -222,3 +222,10 @@ Each entry gives the decision, the reason, and the rejected alternatives. Facts 
 
 ### Not changed in round 2
 A lost ACK write on a live link (deferred) and notification ids per emergency (no fix needed): see REVIEW_LOG round 2, rulings 3 and 5.
+
+## 2026-12-24 — Reviewer (Phase 4, round 3)
+
+### D34: Horizontal hero card on the Live screen
+- **Decision**: ring on the left, gesture name and hint on the right (REVIEW_LOG round 3, W4 change 1).
+- **Why**: the first CI screenshots showed Calibrate and Re-zero behind the iOS 26 floating tab bar, also when the hero tells the user to tap Calibrate.
+- **Rejected**: moving the buttons above the cards (pushes the live finger bars behind the tab bar instead); only shrinking the ring (not enough once a hint is shown).

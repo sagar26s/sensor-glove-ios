@@ -1,15 +1,15 @@
 # STATUS — 2026-12-24
 
-**Phase:** Review round 2 is done for 9a184a8. Firmware CI is green. The iOS job never got a macOS runner (GitHub capacity), so the Swift changes are not compiled and there are no screenshots yet.
-**Next:** retry the iOS run now; small rework for W3, W4 and W5 in parallel (REVIEW_LOG "Round 2"); one push; then screenshot review and final validation.
+**Phase:** Review round 3 is done for 98726fe. iOS CI is green (59 tests, IPA packaged). W1, W2, W3, W5 and W6 pass.
+**Next:** one layout change for W4 (REVIEW_LOG "Round 3"), one push, a check of the screenshots, then final validation. 98726fe is a usable fallback build.
 
 | Task | Wave | Status | Rework |
 |---|---|---|---|
 | W1 Firmware refactor + BLE | 1 | round 2 PASS | 1 |
 | W2 Firmware harness + vectors gen | 2 (after W1) | round 2 PASS | 1 |
-| W3 iOS core + tests | 1 | rework (REVIEW_LOG round 2) | 2 |
-| W4 iOS UI | 1 | rework (REVIEW_LOG round 2) | 2 |
-| W5 Notifications + sounds + AppDelegate | 1 | rework (REVIEW_LOG round 2) | 2 |
+| W3 iOS core + tests | 1 | round 3 PASS | 2 |
+| W4 iOS UI | 1 | rework (REVIEW_LOG round 3) | 3 |
+| W5 Notifications + sounds + AppDelegate | 1 | round 3 PASS | 2 |
 | W6 CI + XcodeGen + docs | 1 | round 2 PASS | 1 |
 
 **Contract artifacts:**
