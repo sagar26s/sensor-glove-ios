@@ -229,3 +229,13 @@ A lost ACK write on a live link (deferred) and notification ids per emergency (n
 - **Decision**: ring on the left, gesture name and hint on the right (REVIEW_LOG round 3, W4 change 1).
 - **Why**: the first CI screenshots showed Calibrate and Re-zero behind the iOS 26 floating tab bar, also when the hero tells the user to tap Calibrate.
 - **Rejected**: moving the buttons above the cards (pushes the live finger bars behind the tab bar instead); only shrinking the ring (not enough once a hint is shown).
+
+## 2026-12-24 — Conductor, after final validation of 925a97a (see TEST_REPORT.md)
+
+### D35: Defects S1-S5, M1 and M2 are fixed before delivery
+- **S1 (amends INTERFACES §3.4)**: on the first STATE after `.ready` with the emergency flag set while an alarm is active, `alarmCovers = (state.bootId, state.lastEventSeq)`; if the active alarm belongs to another `bootId`, a new alarm is raised. An older replayed acknowledge can then no longer stop a live emergency.
+- **S2**: a re-zero with no samples for a finger keeps that finger's previous `r0`. A full calibration keeps its existing behaviour. The app warns when a finger has no signal during or after calibration/re-zero.
+- **S3 (amends INTERFACES notification rules)**: the foreground emergency notification leaves out its sound only while the in-app alarm loop is actually playing.
+- **S4**: gesture logic is unchanged; the app tells the wearer to open the hand as soon as a full calibration ends.
+- **M1/M2**: STATE is refreshed while nobody is subscribed; the "advertising" line is printed only after advertising has started.
+- **Why now**: S1-S3 can lose or silence an emergency, and a new CI run is needed anyway. Protocol v1 bytes are unchanged.
